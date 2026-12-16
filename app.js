@@ -155,16 +155,22 @@ function canUseAi() {
   return currentTask().ai && state.phase === "thinking" &&
     !state.aiUsedTaskIds.has(taskKey()) && !state.aiPendingTaskIds.has(taskKey());
 }
+function usesCollaborationSteps(task = currentTask()) {
+  return task.condition === "HC" || task.condition === "AC";
+}
+function showsCollaboration(task) {
+  return task.ai && (state.phase === "thinking" || (state.phase === "ready" && usesCollaborationSteps(task)));
+}
 function renderAiState() {
   const task = currentTask();
-  const visible = task.ai && state.phase === "thinking";
+  const visible = showsCollaboration(task);
   els.aiCard.classList.toggle("is-hidden", !visible);
   if (!visible) {
     els.ideaInput.disabled = true;
     els.sendAi.disabled = true;
     return;
   }
-  const usesSteps = ["HC", "AC"].includes(task.condition);
+  const usesSteps = usesCollaborationSteps(task);
   els.aiCard.classList.toggle("hc-mode", usesSteps);
   if (usesSteps) { renderHc(); return; }
   renderChat();
@@ -200,7 +206,7 @@ function renderTask({ resetTimer = true, resetScroll = true } = {}) {
   els.taskPanel.classList.toggle("is-resting", isResting);
   els.taskPanel.classList.toggle("is-recalling", isComplete);
   els.taskContent.classList.toggle("has-ai-space", task.ai && (state.phase === "ready" || isThinking));
-  els.taskTimer.classList.toggle("is-concealed", task.ai && isThinking);
+  els.taskTimer.classList.toggle("is-concealed", showsCollaboration(task));
   els.taskStatus.textContent = { briefing: "阅读中", resting: "静息中", ready: "准备中", thinking: "思考中", complete: "已完成" }[state.phase];
   els.taskStatus.className = "status-badge";
   els.taskDetails.classList.toggle("is-hidden", isBriefing || isResting);
@@ -238,7 +244,7 @@ function logAnchor(type, extra = {}) {
 }
 function finishThinking(timedOut = false) {
   if (state.phase !== "thinking") return;
-  if (["HC", "AC"].includes(currentTask().condition)) saveHcJudgment();
+  if (usesCollaborationSteps()) saveHcJudgment();
   state.phase = "complete";
   state.completedTaskIndexes.add(state.taskIndex);
   logAnchor(timedOut ? "time_up" : "thinking_ended");
@@ -255,10 +261,11 @@ function startThinking() {
     state.phase = "thinking";
     logAnchor("thinking_started");
     renderTask({ resetScroll: false });
+    if (usesCollaborationSteps() && hcSession().initialQueued) submitHc();
   } else if (state.phase === "thinking") finishThinking();
 }
 function startThinkingTimer() {
-  const usesSteps = ["HC", "AC"].includes(currentTask().condition);
+  const usesSteps = usesCollaborationSteps();
   const session = usesSteps ? hcSession() : null;
   state.timerId = window.setInterval(() => {
     if (session?.pending) return;
@@ -271,7 +278,7 @@ function startThinkingTimer() {
   }, 1000);
 }
 async function sendAiMessage() {
-  if (["HC", "AC"].includes(currentTask().condition)) return;
+  if (usesCollaborationSteps()) return;
   const content = els.ideaInput.value.trim();
   if (!canUseAi() || !content || !aiApiUrl) return;
   const task = currentTask();
