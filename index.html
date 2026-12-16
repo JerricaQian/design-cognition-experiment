@@ -6,7 +6,7 @@
     <meta name="description" content="设计认知实验研究工作台 demo" />
     <meta name="theme-color" content="#000000" />
     <title>Fieldwork - 设计认知实验</title>
-    <link rel="stylesheet" href="styles.css?v=20261126-voice-visible" />
+    <link rel="stylesheet" href="styles.css?v=screen-rounds-1" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">跳至主要内容</a>
@@ -20,6 +20,7 @@
         <span id="headerParticipant">未开始</span>
       </div>
       <div class="header-actions">
+        <button class="button button-secondary is-hidden" id="fullscreenButton" type="button">全屏</button>
         <button class="button button-secondary" id="headerExport" type="button" disabled>导出</button>
         <button class="icon-button" id="helpButton" type="button" aria-label="查看实验说明" aria-expanded="false">?</button>
       </div>
@@ -33,6 +34,7 @@
           <div class="intro-copy">
             <p>欢迎参加本次设计认知实验。实验将记录你在不同任务中的思考过程，并探索人机协作如何影响设计构想。</p>
             <p>请在实验员完成设备调试后开始。每项任务开始与结束时，按下时间锚点；思考结束后，你将口述回顾过程。</p>
+            <p>进入实验后鼠标会隐藏。主试可按 F2 切换鼠标，或按 Esc 恢复鼠标。</p>
           </div>
           <form class="participant-form" id="participantForm" novalidate>
             <label for="participantId">实验编号 <span aria-hidden="true">*</span></label>
@@ -77,9 +79,6 @@
               <p class="task-overline">阅读后再开始思考</p>
               <h2 id="taskTitle">构想一个可感知的场景</h2>
               <p id="taskDescription">请根据题目构想一个场景，可以包含其中可能出现的事物、体验与感受。请先阅读完整题目，确认后再按铃开始思考。</p>
-              <button class="rest-screen is-hidden" id="restScreen" type="button" aria-label="结束静息并显示具体题目">
-                <span class="fixation-cross" aria-hidden="true"></span>
-              </button>
               <div class="task-details is-hidden" id="taskDetails">
                 <div class="prompt-box">
                   <span class="label">题目</span>
@@ -96,9 +95,14 @@
                 </div>
               </div>
               </div>
+              <button class="rest-screen is-hidden" id="restScreen" type="button" aria-label="结束静息并显示具体题目">
+                <span class="fixation-cross" aria-hidden="true"></span>
+              </button>
             </div>
             <div class="task-actions">
               <button class="button button-primary" id="thinkingButton" type="button">按铃开始思考</button>
+              <button class="button button-secondary" id="previousButton" type="button">上一步</button>
+              <button class="button button-secondary" id="refreshMode" type="button">换题重做</button>
               <button class="button button-secondary" id="nextButton" type="button" disabled>完成并进入下一项</button>
             </div>
           </article>
@@ -119,6 +123,15 @@
             </section>
         </aside>
       </section>
+      <section class="completion is-hidden" id="completion" aria-labelledby="completionTitle">
+        <h1 id="completionTitle">实验已完成</h1>
+        <p id="completionSummary"></p>
+        <div class="completion-actions">
+          <button class="button button-primary" id="completionExport" type="button">导出记录</button>
+          <button class="button button-secondary" id="returnLastTask" type="button">返回最后一项</button>
+          <button class="button button-secondary" id="returnHome" type="button">返回首页</button>
+        </div>
+      </section>
     </main>
 
     <dialog id="helpDialog" aria-labelledby="helpTitle">
@@ -126,15 +139,17 @@
       <ol class="dialog-list">
         <li>完整阅读题目后，按铃开始 90 秒思考。</li>
         <li>思考结束时再次按铃，并向实验员说明过程。</li>
-        <li>HC、AC、SC 条件中，AI 对话仅可使用一次。</li>
-        <li>AI 不会替代你完成最终设计方案。</li>
+        <li>隐藏鼠标时，可用 Tab 选择按钮、Enter 确认。F2 切换鼠标（部分 Mac 需按 Fn + F2），Esc 恢复鼠标。</li>
+        <li>「上一步」返回上一环节。「换题重做」更换当前模式的整套题，从情境构建的静息开始。</li>
+        <li>实验中的输入均可留空。HC、AC、SC 每个任务可与 AI 协作一次，也可跳过。</li>
       </ol>
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="config.js?v=20261116"></script>
-    <script src="app.js?v=20261126-thinking"></script>
-    <script src="hc.js?v=20261126-thinking"></script>
+    <script src="backup-questions.js?v=screen-rounds-1"></script>
+    <script src="app.js?v=screen-rounds-1"></script>
+    <script src="hc.js?v=screen-rounds-1"></script>
     <script src="voice.js?v=20261126-voice-visible"></script>
   </body>
 </html>
