@@ -104,7 +104,7 @@ const $ = (selector) => document.querySelector(selector);
 const els = {
   intro: $("#introSection"), workspace: $("#workspace"), form: $("#participantForm"), participant: $("#participantId"), participantError: $("#participantError"), headerParticipant: $("#headerParticipant"),
   condition: $("#conditionLabel"), workspaceTitle: $("#workspaceTitle"), taskIndex: $("#taskIndex"), taskTitle: $("#taskTitle"), taskDetails: $("#taskDetails"), taskPrompt: $("#taskPrompt"), caseStudy: $("#caseStudy"), caseContent: $("#caseContent"), taskStatus: $("#taskStatus"), taskNote: $("#taskNote"),
-  timer: $("#timer"), progress: $("#progressIndicator"), stepper: $("#stepper"), workLayout: $("#workLayout"), thinking: $("#thinkingButton"), next: $("#nextButton"),
+  timer: $("#timer"), taskTimer: $("#taskTimer"), progress: $("#progressIndicator"), stepper: $("#stepper"), workLayout: $("#workLayout"), thinking: $("#thinkingButton"), next: $("#nextButton"),
   previous: $("#previousButton"), refreshMode: $("#refreshMode"), taskPanel: $("#taskPanel"), taskContent: $("#taskContent"), taskStimulus: $("#taskStimulus"), taskReview: $("#taskReview"),
   fullscreen: $("#fullscreenButton"), completion: $("#completion"),
   aiCard: $("#aiCard"), chatHistory: $("#chatHistory"), ideaInput: $("#ideaInput"), sendAi: $("#sendAi"), aiFootnote: $("#aiFootnote"),
@@ -200,6 +200,7 @@ function renderTask({ resetTimer = true, resetScroll = true } = {}) {
   els.taskPanel.classList.toggle("is-resting", isResting);
   els.taskPanel.classList.toggle("is-recalling", isComplete);
   els.taskContent.classList.toggle("has-ai-space", task.ai && (state.phase === "ready" || isThinking));
+  els.taskTimer.classList.toggle("is-concealed", task.ai && isThinking);
   els.taskStatus.textContent = { briefing: "阅读中", resting: "静息中", ready: "准备中", thinking: "思考中", complete: "已完成" }[state.phase];
   els.taskStatus.className = "status-badge";
   els.taskDetails.classList.toggle("is-hidden", isBriefing || isResting);
@@ -265,7 +266,6 @@ function startThinkingTimer() {
     els.timer.value = els.timer.textContent = formatTime(state.seconds);
     if (session && (session.step === 1 || session.step === 3)) {
       session.stepSeconds = Math.max(0, session.stepSeconds - 1);
-      if ($("#hcStepTimer")) $("#hcStepTimer").textContent = formatTime(session.stepSeconds);
     }
     if (!usesSteps && state.seconds === 0) finishThinking(true);
   }, 1000);
@@ -520,16 +520,21 @@ els.restScreen.addEventListener("click", endRest);
 els.sendAi.addEventListener("click", sendAiMessage);
 els.ideaInput.addEventListener("input", () => state.aiDrafts.set(taskKey(), els.ideaInput.value));
 els.ideaInput.addEventListener("keydown", (event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") sendAiMessage(); });
+function blocksTaskPointer(target) {
+  return els.taskContent.classList.contains("pointer-hidden") &&
+    els.taskContent.contains(target) &&
+    !target.closest(".voice-field, textarea, label[for], .input-action");
+}
 document.addEventListener("click", (event) => {
   const mouseClick = event.detail > 0 && event.pointerType !== "touch";
-  const hiddenPointerClick = mouseClick && els.taskContent.classList.contains("pointer-hidden") && els.taskContent.contains(event.target);
+  const hiddenPointerClick = mouseClick && blocksTaskPointer(event.target);
   const repeatedTaskClick = mouseClick && event.detail > 1 && event.target.closest(".task-actions, .rest-screen");
   if (!hiddenPointerClick && !repeatedTaskClick) return;
   event.preventDefault();
   event.stopImmediatePropagation();
 }, true);
 els.taskContent.addEventListener("pointerdown", (event) => {
-  if (event.pointerType !== "touch" && els.taskContent.classList.contains("pointer-hidden")) event.preventDefault();
+  if (event.pointerType !== "touch" && blocksTaskPointer(event.target)) event.preventDefault();
 }, true);
 document.addEventListener("keydown", (event) => {
   if (event.repeat && event.key === "Enter" && event.target.closest(".task-actions, .rest-screen")) event.preventDefault();

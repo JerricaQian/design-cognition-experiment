@@ -6,7 +6,7 @@
     <meta name="description" content="设计认知实验研究工作台 demo" />
     <meta name="theme-color" content="#000000" />
     <title>Fieldwork - 设计认知实验</title>
-    <link rel="stylesheet" href="styles.css?v=inline-ai-1" />
+    <link rel="stylesheet" href="styles.css?v=centered-ai-1" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">跳至主要内容</a>
@@ -34,7 +34,7 @@
           <div class="intro-copy">
             <p>欢迎参加本次设计认知实验。实验将记录你在不同任务中的思考过程，并探索人机协作如何影响设计构想。</p>
             <p>请在实验员完成设备调试后开始。每项任务开始与结束时，按下时间锚点；思考结束后，你将口述回顾过程。</p>
-            <p>鼠标指针仅在任务内容区内隐藏。主试可按 F2 切换区内鼠标。</p>
+            <p>任务区内的输入框和操作按钮可直接用鼠标。主试可按 F2 切换任务区其余位置的鼠标指针。</p>
           </div>
           <form class="participant-form" id="participantForm" novalidate>
             <label for="participantId">实验编号 <span aria-hidden="true">*</span></label>
@@ -59,7 +59,7 @@
             <p class="eyebrow" id="conditionLabel">CONDITION / IC</p>
             <h1 id="workspaceTitle">情境构建</h1>
           </div>
-          <div class="timer-wrap" aria-label="当前任务计时">
+          <div class="timer-wrap" id="taskTimer" aria-label="当前任务计时">
             <span class="label">剩余时间</span>
             <output id="timer" class="timer">01:30</output>
           </div>
@@ -98,7 +98,7 @@
                 <textarea id="ideaInput" rows="3" placeholder="输入你的问题或初步想法…" disabled></textarea>
                 <div class="chat-actions">
                   <p class="ai-footnote" id="aiFootnote" role="status"></p>
-                  <button class="button button-secondary" id="sendAi" type="button" disabled>发送</button>
+                  <button class="button button-secondary input-action" id="sendAi" type="button" disabled>发送</button>
                 </div>
               </section>
               <button class="rest-screen is-hidden" id="restScreen" type="button" aria-label="结束静息并显示具体题目">
@@ -130,7 +130,7 @@
       <ol class="dialog-list">
         <li>完整阅读题目后，按铃开始 90 秒思考。</li>
         <li>思考结束时再次按铃，并向实验员说明过程。</li>
-        <li>任务内容区默认隐藏鼠标，可用 Tab 和 Enter 操作。F2 切换区内鼠标（部分 Mac 需按 Fn + F2）。</li>
+        <li>任务区内的输入框和操作按钮可使用鼠标，也可用 Tab 和 Enter 操作。F2 切换任务区其余位置的指针（部分 Mac 需按 Fn + F2）。</li>
         <li>「上一步」返回上一环节。「换题重做」更换当前模式的整套题，从情境构建的静息开始。</li>
         <li>实验中的输入均可留空。HC、AC、SC 每个任务可与 AI 协作一次，也可跳过。</li>
       </ol>
@@ -139,8 +139,8 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="config.js?v=20261116"></script>
     <script src="backup-questions.js?v=screen-rounds-1"></script>
-    <script src="app.js?v=inline-ai-2"></script>
-    <script src="hc.js?v=inline-ai-1"></script>
+    <script src="app.js?v=centered-ai-1"></script>
+    <script src="hc.js?v=centered-ai-1"></script>
     <script src="voice.js?v=20261126-voice-visible"></script>
   </body>
 </html>
