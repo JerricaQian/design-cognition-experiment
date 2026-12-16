@@ -196,6 +196,7 @@ function renderTask({ resetTimer = true, resetScroll = true } = {}) {
   const isResting = state.phase === "resting";
   const isThinking = state.phase === "thinking";
   const isComplete = state.phase === "complete";
+  if (isResting || isThinking) els.toast.classList.remove("show");
   els.taskPanel.classList.toggle("is-resting", isResting);
   els.taskPanel.classList.toggle("is-recalling", isComplete);
   els.taskContent.classList.toggle("has-ai-space", task.ai && (state.phase === "ready" || isThinking));
@@ -477,7 +478,6 @@ function switchMode(modeIndex) {
   state.taskIndex = firstIncomplete === -1 ? state.modeTaskIndexes[modeIndex] : modeStart + firstIncomplete;
   state.phase = "briefing";
   renderTask();
-  toast(`已切换至 ${modeProfiles[modeIndex].condition} 模式`);
 }
 
 els.form.addEventListener("submit", startExperiment);
