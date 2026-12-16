@@ -3,6 +3,8 @@ const MODE_PROMPTS = {
   AC: `你是设计认知实验中的 AI 组织协同助手。请根据当前设计活动、任务和参与者的初步想法，提出一个具体、明确的下一步认知工作，并说明参与者应如何开展。保持与当前活动和已有构思的连续性，不得直接代替参与者完成任务。`,
   SC: `你是设计认知实验中的条件协同助手。仅基于当前任务提供一次有限协作：先判断参与者现有构思仍需推进的认知工作，再给出可执行的思考提示。不得额外引入新的协作模式，不得完成最终方案。`
 };
+const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
+const DEFAULT_OPENAI_MODEL = "gpt-5.4-mini-2026-03-17";
 
 function json(body, status = 200, origin = "") {
   return new Response(status === 204 ? null : JSON.stringify(body), {
@@ -48,28 +50,31 @@ export default {
       if (typeof stage !== "string" || typeof taskPrompt !== "string" || typeof participantInput !== "string" || !participantInput.trim()) {
         return json({ error: "Invalid request" }, 400, origin);
       }
-      if (!env.DASHSCOPE_API_KEY || !env.QWEN_BASE_URL) return json({ error: "AI service is not configured" }, 503, origin);
+      if (!env.OPENAI_API_KEY) return json({ error: "AI 服务尚未配置，请联系实验员。" }, 503, origin);
 
-      const response = await fetch(`${env.QWEN_BASE_URL.replace(/\/$/, "")}/chat/completions`, {
+      const upstream = await fetch(OPENAI_URL, {
         method: "POST",
         headers: {
-          "authorization": `Bearer ${env.DASHSCOPE_API_KEY}`,
+          "authorization": `Bearer ${env.OPENAI_API_KEY}`,
           "content-type": "application/json"
         },
         body: JSON.stringify({
-          model: env.QWEN_MODEL || "qwen-plus",
-          temperature: 0.4,
-          max_tokens: 300,
+          model: env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL,
+          max_completion_tokens: 450,
+          store: false,
           messages: [
-            { role: "system", content: buildSystemPrompt({ condition, stage, taskPrompt }) },
+            { role: "developer", content: buildSystemPrompt({ condition, stage, taskPrompt }) },
             { role: "user", content: participantInput.trim() }
           ]
         })
-      });
-      const result = await response.json();
-      if (!response.ok) return json({ error: "Model request failed" }, 502, origin);
-      const text = result?.choices?.[0]?.message?.content?.trim();
-      if (!text) return json({ error: "Model returned no text" }, 502, origin);
+      }).catch(() => null);
+      if (!upstream?.ok) {
+        return json({ error: "AI 暂时无法回应，请稍后重试。如持续失败，请联系实验员。" }, 502, origin);
+      }
+      const result = await upstream.json().catch(() => null);
+      const content = result?.choices?.[0]?.message?.content;
+      const text = typeof content === "string" ? content.trim() : "";
+      if (!text) return json({ error: "AI 未返回文字，请重试。" }, 502, origin);
       return json({ text }, 200, origin);
     } catch {
       return json({ error: "Invalid request" }, 400, origin);
