@@ -94,6 +94,7 @@ const state = {
   modeAttempts: modeProfiles.map(() => 1),
   aiPendingTaskIds: new Set(),
   aiDrafts: new Map(),
+  aiErrors: new Map(),
   priorTasks: new Map(),
   aiUsedTaskIds: new Set(),
   completedTaskIndexes: new Set(),
@@ -102,11 +103,11 @@ const state = {
 const $ = (selector) => document.querySelector(selector);
 const els = {
   intro: $("#introSection"), workspace: $("#workspace"), form: $("#participantForm"), participant: $("#participantId"), participantError: $("#participantError"), headerParticipant: $("#headerParticipant"),
-  condition: $("#conditionLabel"), workspaceTitle: $("#workspaceTitle"), taskIndex: $("#taskIndex"), taskTitle: $("#taskTitle"), taskDescription: $("#taskDescription"), taskDetails: $("#taskDetails"), taskPrompt: $("#taskPrompt"), caseStudy: $("#caseStudy"), caseContent: $("#caseContent"), taskStatus: $("#taskStatus"), taskNote: $("#taskNote"),
+  condition: $("#conditionLabel"), workspaceTitle: $("#workspaceTitle"), taskIndex: $("#taskIndex"), taskTitle: $("#taskTitle"), taskDetails: $("#taskDetails"), taskPrompt: $("#taskPrompt"), caseStudy: $("#caseStudy"), caseContent: $("#caseContent"), taskStatus: $("#taskStatus"), taskNote: $("#taskNote"),
   timer: $("#timer"), progress: $("#progressIndicator"), stepper: $("#stepper"), workLayout: $("#workLayout"), thinking: $("#thinkingButton"), next: $("#nextButton"),
-  previous: $("#previousButton"), refreshMode: $("#refreshMode"), taskPanel: $("#taskPanel"), taskContent: $("#taskContent"), taskReview: $("#taskReview"),
+  previous: $("#previousButton"), refreshMode: $("#refreshMode"), taskPanel: $("#taskPanel"), taskContent: $("#taskContent"), taskStimulus: $("#taskStimulus"), taskReview: $("#taskReview"),
   fullscreen: $("#fullscreenButton"), completion: $("#completion"),
-  aiDescription: $("#aiDescription"), aiStatus: $("#aiStatus"), chatHistory: $("#chatHistory"), ideaInput: $("#ideaInput"), sendAi: $("#sendAi"), aiFootnote: $("#aiFootnote"), aiLauncher: $("#aiLauncher"), aiDrawer: $("#aiDrawer"), drawerBackdrop: $("#drawerBackdrop"), closeAiDrawer: $("#closeAiDrawer"),
+  aiCard: $("#aiCard"), chatHistory: $("#chatHistory"), ideaInput: $("#ideaInput"), sendAi: $("#sendAi"), aiFootnote: $("#aiFootnote"),
   toast: $("#toast"), helpDialog: $("#helpDialog"), restScreen: $("#restScreen")
 };
 
@@ -147,72 +148,37 @@ function formatChatContent(value) {
 function renderChat() {
   updateExportState();
   const messages = state.chats.filter((item) => item.taskKey === taskKey());
-  els.chatHistory.innerHTML = messages.length
-    ? messages.map((message) => `<div class="chat-message ${message.role}">${formatChatContent(message.content)}</div>`).join("")
-    : '<div class="chat-empty">此处会保留本任务的协作记录。</div>';
+  els.chatHistory.innerHTML = messages.map((message) => `<div class="chat-message ${message.role}">${formatChatContent(message.content)}</div>`).join("");
   els.chatHistory.scrollTop = els.chatHistory.scrollHeight;
 }
 function canUseAi() {
   return currentTask().ai && state.phase === "thinking" &&
     !state.aiUsedTaskIds.has(taskKey()) && !state.aiPendingTaskIds.has(taskKey());
 }
-function closeAiDrawer() {
-  els.aiDrawer.classList.add("is-hidden");
-  els.drawerBackdrop.classList.add("is-hidden");
-  els.aiDrawer.setAttribute("aria-hidden", "true");
-  els.aiLauncher.setAttribute("aria-expanded", "false");
-}
-function openAiDrawer() {
-  if (!currentTask().ai || state.phase !== "thinking") return;
-  els.aiDrawer.classList.remove("is-hidden");
-  els.drawerBackdrop.classList.remove("is-hidden");
-  els.aiDrawer.setAttribute("aria-hidden", "false");
-  els.aiLauncher.setAttribute("aria-expanded", "true");
-  els.aiDrawer.focus();
-}
 function renderAiState() {
   const task = currentTask();
-  if (!task.ai || state.phase !== "thinking") {
-    els.aiLauncher.classList.add("is-hidden");
-    closeAiDrawer();
+  const visible = task.ai && state.phase === "thinking";
+  els.aiCard.classList.toggle("is-hidden", !visible);
+  if (!visible) {
     els.ideaInput.disabled = true;
     els.sendAi.disabled = true;
     return;
   }
-  $("#aiCard").classList.toggle("hc-mode", ["HC", "AC"].includes(task.condition));
-  if (["HC", "AC"].includes(task.condition)) { renderHc(); return; }
+  const usesSteps = ["HC", "AC"].includes(task.condition);
+  els.aiCard.classList.toggle("hc-mode", usesSteps);
+  if (usesSteps) { renderHc(); return; }
+  renderChat();
   const used = state.aiUsedTaskIds.has(taskKey());
   const pending = state.aiPendingTaskIds.has(taskKey());
   const enabled = canUseAi();
-  els.aiLauncher.classList.toggle("is-hidden", !task.ai);
-  if (!task.ai) closeAiDrawer();
   els.ideaInput.disabled = !enabled;
-  els.sendAi.disabled = !enabled;
+  els.sendAi.disabled = !enabled || !aiApiUrl;
   els.ideaInput.value = state.aiDrafts.get(taskKey()) || "";
   els.sendAi.textContent = pending ? "发送中…" : "发送";
-  if (!task.ai) {
-    els.aiStatus.className = "ai-status";
-    els.aiStatus.textContent = "IC 不开放";
-    els.aiDescription.textContent = "IC 为独立构想模式。本任务不启用 AI 协作。";
-    els.aiFootnote.textContent = "此条件不开放 AI 对话";
-  } else if (used) {
-    els.aiStatus.className = "ai-status used";
-    els.aiStatus.textContent = "本任务已使用";
-    els.aiDescription.textContent = "本任务的 AI 协作机会已用完；你仍可继续完成思考。";
-    els.aiFootnote.textContent = "对话记录将在实验结束时一并导出";
-  } else if (state.phase !== "thinking") {
-    els.aiStatus.className = "ai-status";
-    els.aiStatus.textContent = "等待思考开始";
-    els.aiDescription.textContent = "本任务有一次协作机会。按铃开始思考后，可在 90 秒内直接输入。";
-    els.aiFootnote.textContent = aiApiUrl ? "开始思考后可使用本阶段唯一一次 AI 协作。" : "AI 服务尚未配置。";
-  } else {
-    els.aiStatus.className = "ai-status ready";
-    els.aiStatus.textContent = "本任务可用 1 次";
-    els.aiDescription.textContent = "围绕当前任务与初步想法输入一次消息。该机会仅在本任务的 90 秒思考时间内有效。";
-    els.aiFootnote.textContent = aiApiUrl ? "本阶段仅可发送一次；对话记录将在实验结束时一并导出。" : "AI 服务尚未配置。";
-  }
+  els.aiFootnote.textContent = state.aiErrors.get(taskKey()) || (used ? "本任务的 AI 协作机会已使用。" :
+    aiApiUrl ? "本任务可发送一次。" : "AI 服务尚未配置。");
 }
-function renderTask({ resetTimer = true } = {}) {
+function renderTask({ resetTimer = true, resetScroll = true } = {}) {
   const task = currentTask();
   els.taskReview.value = state.reviews.find(item => item.taskKey === taskKey(task))?.content || "";
   state.modeTaskIndexes[task.modeIndex] = state.taskIndex;
@@ -220,10 +186,8 @@ function renderTask({ resetTimer = true } = {}) {
   if (resetTimer) state.seconds = 90;
   els.condition.textContent = `MODE / ${task.condition} · STAGE ${String(task.stageIndex + 1).padStart(2, "0")}`;
   els.workspaceTitle.textContent = task.condition;
-  closeAiDrawer();
   els.taskIndex.textContent = `${task.condition} · ${String(task.stageIndex + 1).padStart(2, "0")} / ${String(stages.length).padStart(2, "0")}`;
   els.taskTitle.textContent = task.name;
-  els.taskDescription.textContent = task.description;
   els.taskPrompt.textContent = task.prompt.replace(/^(题目|问题)[：:]\s*/, "");
   els.caseContent.textContent = task.caseHtml;
   els.caseStudy.classList.toggle("is-hidden", !task.caseHtml);
@@ -234,6 +198,7 @@ function renderTask({ resetTimer = true } = {}) {
   const isComplete = state.phase === "complete";
   els.taskPanel.classList.toggle("is-resting", isResting);
   els.taskPanel.classList.toggle("is-recalling", isComplete);
+  els.taskContent.classList.toggle("has-ai-space", task.ai && (state.phase === "ready" || isThinking));
   els.taskStatus.textContent = { briefing: "阅读中", resting: "静息中", ready: "准备中", thinking: "思考中", complete: "已完成" }[state.phase];
   els.taskStatus.className = "status-badge";
   els.taskDetails.classList.toggle("is-hidden", isBriefing || isResting);
@@ -243,9 +208,11 @@ function renderTask({ resetTimer = true } = {}) {
   els.next.disabled = !isComplete;
   els.previous.disabled = isBriefing && previousTaskIndex(task) === null;
   els.taskNote.textContent = task.note;
-  els.taskContent.scrollTop = 0;
+  if (resetScroll) {
+    els.taskStimulus.scrollTop = 0;
+    els.aiCard.scrollTop = 0;
+  }
   renderSteps();
-  renderChat();
   renderAiState();
   if (isResting) els.restScreen.focus({ preventScroll: true });
   if (isThinking) startThinkingTimer();
@@ -285,7 +252,7 @@ function startThinking() {
   } else if (state.phase === "ready") {
     state.phase = "thinking";
     logAnchor("thinking_started");
-    renderTask();
+    renderTask({ resetScroll: false });
   } else if (state.phase === "thinking") finishThinking();
 }
 function startThinkingTimer() {
@@ -305,13 +272,13 @@ function startThinkingTimer() {
 async function sendAiMessage() {
   if (["HC", "AC"].includes(currentTask().condition)) return;
   const content = els.ideaInput.value.trim();
-  if (!canUseAi() || !content) { if (!content && canUseAi()) toast("请先输入你的问题或初步想法"); return; }
+  if (!canUseAi() || !content || !aiApiUrl) return;
   const task = currentTask();
   const key = taskKey(task);
   const chats = state.chats;
   const pending = state.aiPendingTaskIds;
   const metadata = { participantId: state.participantId, taskIndex: task.taskIndex, taskKey: key, mode: task.condition, stage: task.name, timestamp: new Date().toISOString() };
-  if (!aiApiUrl) { toast("AI 服务尚未配置，请联系实验管理员。 "); return; }
+  state.aiErrors.delete(key);
   pending.add(key);
   renderAiState();
   try {
@@ -334,19 +301,17 @@ async function sendAiMessage() {
     state.aiUsedTaskIds.add(key);
     state.aiDrafts.delete(key);
     updateExportState();
-    if (taskKey() === key) toast("已记录本阶段唯一一次 AI 协作");
   } catch (error) {
-    if (state.chats === chats && taskKey() === key) toast(error.message || "AI 请求失败，请稍后重试。");
+    if (state.chats === chats) state.aiErrors.set(key, error.message || "AI 请求失败，请稍后重试。");
   } finally {
     pending.delete(key);
     if (state.chats === chats && taskKey() === key) {
-      renderChat();
       renderAiState();
     }
   }
 }
 function setPointerHidden(hidden) {
-  document.body.classList.toggle("pointer-hidden", hidden);
+  els.taskContent.classList.toggle("pointer-hidden", hidden);
 }
 function toggleFullscreen() {
   if (document.fullscreenElement) {
@@ -388,6 +353,7 @@ function resetToHome() {
     modeAttempts: modeProfiles.map(() => 1),
     aiPendingTaskIds: new Set(),
     aiDrafts: new Map(),
+    aiErrors: new Map(),
     priorTasks: new Map(),
     aiUsedTaskIds: new Set(),
     completedTaskIndexes: new Set(),
@@ -398,8 +364,7 @@ function resetToHome() {
   setPointerHidden(false);
   els.fullscreen.classList.add("is-hidden");
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  closeAiDrawer();
-  els.aiLauncher.classList.add("is-hidden");
+  els.aiCard.classList.add("is-hidden");
   els.headerParticipant.textContent = "未开始";
   els.participant.value = "";
   els.restScreen.classList.add("is-hidden");
@@ -447,8 +412,6 @@ function exportData() {
 function completeExperiment() {
   const anchorCount = state.anchors.length;
   const chatCount = state.chats.filter((message) => message.role === "assistant").length;
-  closeAiDrawer();
-  els.aiLauncher.classList.add("is-hidden");
   els.workspace.classList.add("is-hidden");
   els.completion.classList.remove("is-hidden");
   $("#completionSummary").textContent = `已记录 ${anchorCount} 个时间锚点与 ${chatCount} 次 AI 协作。请导出数据交给实验员。`;
@@ -517,8 +480,6 @@ function switchMode(modeIndex) {
   toast(`已切换至 ${modeProfiles[modeIndex].condition} 模式`);
 }
 
-$("#taskCopy").append(els.aiLauncher);
-$("#taskPanel").append(els.drawerBackdrop, els.aiDrawer);
 els.form.addEventListener("submit", startExperiment);
 els.taskReview.addEventListener("input", event => {
   const task = currentTask();
@@ -546,7 +507,6 @@ $("#returnLastTask").addEventListener("click", () => {
 els.fullscreen.addEventListener("click", toggleFullscreen);
 document.addEventListener("fullscreenchange", () => {
   els.fullscreen.textContent = document.fullscreenElement ? "退出全屏" : "全屏";
-  if (!document.fullscreenElement) setPointerHidden(false);
 });
 els.thinking.addEventListener("click", startThinking);
 els.previous.addEventListener("click", previousStep);
@@ -559,31 +519,25 @@ els.stepper.addEventListener("click", (event) => {
 els.restScreen.addEventListener("click", endRest);
 els.sendAi.addEventListener("click", sendAiMessage);
 els.ideaInput.addEventListener("input", () => state.aiDrafts.set(taskKey(), els.ideaInput.value));
-els.aiLauncher.addEventListener("click", openAiDrawer);
-els.closeAiDrawer.addEventListener("click", closeAiDrawer);
-els.drawerBackdrop.addEventListener("click", closeAiDrawer);
 els.ideaInput.addEventListener("keydown", (event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") sendAiMessage(); });
 document.addEventListener("click", (event) => {
   const mouseClick = event.detail > 0 && event.pointerType !== "touch";
-  const hiddenPointerClick = mouseClick && document.body.classList.contains("pointer-hidden");
+  const hiddenPointerClick = mouseClick && els.taskContent.classList.contains("pointer-hidden") && els.taskContent.contains(event.target);
   const repeatedTaskClick = mouseClick && event.detail > 1 && event.target.closest(".task-actions, .rest-screen");
   if (!hiddenPointerClick && !repeatedTaskClick) return;
   event.preventDefault();
   event.stopImmediatePropagation();
 }, true);
-document.addEventListener("pointerdown", (event) => {
-  if (event.pointerType !== "touch" && document.body.classList.contains("pointer-hidden")) event.preventDefault();
+els.taskContent.addEventListener("pointerdown", (event) => {
+  if (event.pointerType !== "touch" && els.taskContent.classList.contains("pointer-hidden")) event.preventDefault();
 }, true);
 document.addEventListener("keydown", (event) => {
   if (event.repeat && event.key === "Enter" && event.target.closest(".task-actions, .rest-screen")) event.preventDefault();
   if (!event.repeat && event.key === "F2" && state.participantId && !els.workspace.classList.contains("is-hidden")) {
     event.preventDefault();
-    setPointerHidden(!document.body.classList.contains("pointer-hidden"));
+    setPointerHidden(!els.taskContent.classList.contains("pointer-hidden"));
   }
-  if (event.key === "Escape") {
-    closeAiDrawer();
-    setPointerHidden(false);
-  }
+  if (event.key === "Escape") setPointerHidden(false);
 });
 $("#helpButton").addEventListener("click", () => els.helpDialog.showModal());
 $("#closeHelp").addEventListener("click", () => els.helpDialog.close());

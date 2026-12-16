@@ -6,7 +6,7 @@
     <meta name="description" content="设计认知实验研究工作台 demo" />
     <meta name="theme-color" content="#000000" />
     <title>Fieldwork - 设计认知实验</title>
-    <link rel="stylesheet" href="styles.css?v=screen-rounds-1" />
+    <link rel="stylesheet" href="styles.css?v=inline-ai-1" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">跳至主要内容</a>
@@ -34,7 +34,7 @@
           <div class="intro-copy">
             <p>欢迎参加本次设计认知实验。实验将记录你在不同任务中的思考过程，并探索人机协作如何影响设计构想。</p>
             <p>请在实验员完成设备调试后开始。每项任务开始与结束时，按下时间锚点；思考结束后，你将口述回顾过程。</p>
-            <p>进入实验后鼠标会隐藏。主试可按 F2 切换鼠标，或按 Esc 恢复鼠标。</p>
+            <p>鼠标指针仅在任务内容区内隐藏。主试可按 F2 切换区内鼠标。</p>
           </div>
           <form class="participant-form" id="participantForm" novalidate>
             <label for="participantId">实验编号 <span aria-hidden="true">*</span></label>
@@ -75,26 +75,32 @@
               <span class="status-badge" id="taskStatus">准备中</span>
             </div>
             <div class="task-content" id="taskContent">
-              <div class="task-copy" id="taskCopy">
-              <p class="task-overline">阅读后再开始思考</p>
-              <h2 id="taskTitle">构想一个可感知的场景</h2>
-              <p id="taskDescription">请根据题目构想一个场景，可以包含其中可能出现的事物、体验与感受。请先阅读完整题目，确认后再按铃开始思考。</p>
-              <div class="task-details is-hidden" id="taskDetails">
-                <div class="prompt-box">
-                  <span class="label">题目</span>
-                  <p id="taskPrompt">森林、动物、空气、声音、风景等</p>
-                </div>
-                <section class="case-study is-hidden" id="caseStudy" aria-labelledby="caseTitle">
-                  <p class="label" id="caseTitle">案例</p>
-                  <div id="caseContent"></div>
-                </section>
-                <p class="task-note" id="taskNote">思考结束后，按铃示意，并准备口述说明刚才的思考过程。</p>
-                <div class="review-input">
-                  <label class="sr-only" for="taskReview">回顾记录</label>
-                  <textarea id="taskReview" rows="4" aria-label="回顾记录"></textarea>
+              <div class="task-stimulus" id="taskStimulus">
+                <div class="task-copy">
+                  <h2 id="taskTitle">构想一个可感知的场景</h2>
+                  <div class="task-details is-hidden" id="taskDetails">
+                    <div class="prompt-box"><p id="taskPrompt">森林、动物、空气、声音、风景等</p></div>
+                    <section class="case-study is-hidden" id="caseStudy" aria-labelledby="caseTitle">
+                      <p class="sr-only" id="caseTitle">案例</p>
+                      <div id="caseContent"></div>
+                    </section>
+                    <p class="task-note" id="taskNote">思考结束后，按铃示意，并准备口述说明刚才的思考过程。</p>
+                    <div class="review-input">
+                      <label class="sr-only" for="taskReview">回顾记录</label>
+                      <textarea id="taskReview" rows="4"></textarea>
+                    </div>
+                  </div>
                 </div>
               </div>
-              </div>
+              <section class="ai-card is-hidden" id="aiCard" aria-label="AI 协作">
+                <div class="chat-history" id="chatHistory" role="log" aria-label="协作记录"></div>
+                <label class="sr-only" for="ideaInput">发送给 AI 的内容</label>
+                <textarea id="ideaInput" rows="3" placeholder="输入你的问题或初步想法…" disabled></textarea>
+                <div class="chat-actions">
+                  <p class="ai-footnote" id="aiFootnote" role="status"></p>
+                  <button class="button button-secondary" id="sendAi" type="button" disabled>发送</button>
+                </div>
+              </section>
               <button class="rest-screen is-hidden" id="restScreen" type="button" aria-label="结束静息并显示具体题目">
                 <span class="fixation-cross" aria-hidden="true"></span>
               </button>
@@ -106,22 +112,7 @@
               <button class="button button-secondary" id="nextButton" type="button" disabled>完成并进入下一项</button>
             </div>
           </article>
-
         </div>
-        <button class="ai-launcher is-hidden" id="aiLauncher" type="button" aria-controls="aiDrawer" aria-expanded="false">AI 协作</button>
-        <div class="drawer-backdrop is-hidden" id="drawerBackdrop"></div>
-        <aside class="ai-drawer is-hidden" id="aiDrawer" role="dialog" aria-modal="true" aria-labelledby="aiTitle" aria-hidden="true" tabindex="-1">
-          <section class="ai-card" id="aiCard">
-              <div class="ai-heading"><div><p class="label">AI COLLABORATOR</p><h2 id="aiTitle">协作工作台</h2></div><div class="drawer-controls"><span class="ai-status" id="aiStatus">不可用</span><button class="drawer-close" id="closeAiDrawer" type="button" aria-label="关闭 AI 协作">×</button></div></div>
-              <p id="aiDescription">IC 为独立构想模式。本任务不启用 AI 协作。</p>
-              <div class="chat-history" id="chatHistory" aria-live="polite">
-                <div class="chat-empty" id="chatEmpty">此处会保留本任务的协作记录。</div>
-              </div>
-              <label class="sr-only" for="ideaInput">发送给 AI 的内容</label>
-              <textarea id="ideaInput" rows="4" placeholder="开始思考后，直接在这里输入你的问题或初步想法…" disabled></textarea>
-              <div class="chat-actions"><p class="ai-footnote" id="aiFootnote">API 尚未接入 · 入口已预留</p><button class="button button-secondary" id="sendAi" type="button" disabled>发送</button></div>
-            </section>
-        </aside>
       </section>
       <section class="completion is-hidden" id="completion" aria-labelledby="completionTitle">
         <h1 id="completionTitle">实验已完成</h1>
@@ -139,7 +130,7 @@
       <ol class="dialog-list">
         <li>完整阅读题目后，按铃开始 90 秒思考。</li>
         <li>思考结束时再次按铃，并向实验员说明过程。</li>
-        <li>隐藏鼠标时，可用 Tab 选择按钮、Enter 确认。F2 切换鼠标（部分 Mac 需按 Fn + F2），Esc 恢复鼠标。</li>
+        <li>任务内容区默认隐藏鼠标，可用 Tab 和 Enter 操作。F2 切换区内鼠标（部分 Mac 需按 Fn + F2）。</li>
         <li>「上一步」返回上一环节。「换题重做」更换当前模式的整套题，从情境构建的静息开始。</li>
         <li>实验中的输入均可留空。HC、AC、SC 每个任务可与 AI 协作一次，也可跳过。</li>
       </ol>
@@ -148,8 +139,8 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="config.js?v=20261116"></script>
     <script src="backup-questions.js?v=screen-rounds-1"></script>
-    <script src="app.js?v=screen-rounds-1"></script>
-    <script src="hc.js?v=screen-rounds-1"></script>
+    <script src="app.js?v=inline-ai-1"></script>
+    <script src="hc.js?v=inline-ai-1"></script>
     <script src="voice.js?v=20261126-voice-visible"></script>
   </body>
 </html>

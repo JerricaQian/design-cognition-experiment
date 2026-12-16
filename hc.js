@@ -3,7 +3,7 @@
 const hcSessions = new Map();
 const hcPanel = document.createElement("section");
 hcPanel.id = "hcPanel";
-$("#aiCard").append(hcPanel);
+els.aiCard.append(hcPanel);
 
 function hcSession() {
   const key = taskKey();
@@ -17,10 +17,6 @@ function renderHc() {
   const session = hcSession();
   const isAc = currentTask().condition === "AC";
   const enabled = state.phase === "thinking";
-  els.aiLauncher.classList.toggle("is-hidden", !enabled);
-  if (!enabled) closeAiDrawer();
-  els.aiStatus.textContent = `步骤 ${session.step} / 3`;
-  els.aiDescription.textContent = "";
   renderChat();
   const field = (id, label, value) => `<label for="${id}">${label}</label><textarea id="${id}" rows="3" ${!enabled || session.pending ? "disabled" : ""}>${escapeHtml(value)}</textarea>`;
   let content;
