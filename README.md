@@ -29,7 +29,7 @@ python3 -m http.server 8080
 `worker/` 是 Cloudflare Worker 后端，前端的 `app.js` 仅请求其 `/api/ai` 接口。API Key 绝不能写入仓库、`config.js` 或浏览器代码。
 
 1. 在 Cloudflare 的 `design-cognition-api` Worker 设置中添加 Secret `OPENAI_API_KEY`，并将 `ALLOWED_ORIGIN` 设为网站的来源（当前为 `https://jerricaqian.github.io`）。
-2. 默认使用 `gpt-5.4-mini-2026-03-17`。如需改用项目可访问的兼容模型，设置普通变量 `OPENAI_MODEL`。
+2. 默认使用 `gpt-6.2-sol`，推理强度设为 `low`。如需改用项目可访问的兼容模型，设置普通变量 `OPENAI_MODEL`。
 3. 从 `worker/` 目录执行 `npx wrangler deploy`。现有 Worker 地址可继续使用。若另行创建 Worker，将 `config.js` 中的 `aiApiUrl` 更新为新 Worker 的完整 `/api/ai` 地址。
 
 Worker 根据 `condition` 选择 HC、AC、SC 各自的协作指令，并向 OpenAI 发送当前题目和被试提交的文字。请求不包含被试编号，且显式设置 `store: false`。

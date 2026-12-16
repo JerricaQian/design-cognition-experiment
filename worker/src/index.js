@@ -4,7 +4,7 @@ const MODE_PROMPTS = {
   SC: `你是设计认知实验中的条件协同助手。仅基于当前任务提供一次有限协作：先判断参与者现有构思仍需推进的认知工作，再给出可执行的思考提示。不得额外引入新的协作模式，不得完成最终方案。`
 };
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
-const DEFAULT_OPENAI_MODEL = "gpt-5.4-mini-2026-03-17";
+const DEFAULT_OPENAI_MODEL = "gpt-6.2-sol";
 
 function json(body, status = 200, origin = "") {
   return new Response(status === 204 ? null : JSON.stringify(body), {
@@ -52,6 +52,8 @@ export default {
       }
       if (!env.OPENAI_API_KEY) return json({ error: "AI 服务尚未配置，请联系实验员。" }, 503, origin);
 
+      const model = env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
+      const usesSol = model === DEFAULT_OPENAI_MODEL;
       const upstream = await fetch(OPENAI_URL, {
         method: "POST",
         headers: {
@@ -59,8 +61,10 @@ export default {
           "content-type": "application/json"
         },
         body: JSON.stringify({
-          model: env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL,
-          max_completion_tokens: 450,
+          model,
+          // Sol's completion budget includes both reasoning and the visible reply.
+          max_completion_tokens: usesSol ? 2048 : 450,
+          ...(usesSol ? { reasoning_effort: "low" } : {}),
           store: false,
           messages: [
             { role: "developer", content: buildSystemPrompt({ condition, stage, taskPrompt }) },
