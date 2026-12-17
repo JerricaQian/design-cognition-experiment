@@ -6,7 +6,7 @@
     <meta name="description" content="设计认知实验研究工作台 demo" />
     <meta name="theme-color" content="#000000" />
     <title>Fieldwork - 设计认知实验</title>
-    <link rel="stylesheet" href="styles.css?v=centered-ai-1" />
+    <link rel="stylesheet" href="styles.css?v=manual-advance-1" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">跳至主要内容</a>
@@ -93,12 +93,14 @@
                 </div>
               </div>
               <section class="ai-card is-hidden" id="aiCard" aria-label="AI 协作">
-                <div class="chat-history" id="chatHistory" role="log" aria-label="协作记录"></div>
-                <label class="sr-only" for="ideaInput">发送给 AI 的内容</label>
-                <textarea id="ideaInput" rows="3" placeholder="输入你的问题或初步想法…" disabled></textarea>
-                <div class="chat-actions">
-                  <p class="ai-footnote" id="aiFootnote" role="status"></p>
-                  <button class="button button-secondary input-action" id="sendAi" type="button" disabled>发送</button>
+                <div class="ai-copy" id="aiCopy">
+                  <div class="chat-history" id="chatHistory" role="log" aria-label="协作记录"></div>
+                  <label class="sr-only" for="ideaInput">发送给 AI 的内容</label>
+                  <textarea id="ideaInput" rows="3" placeholder="输入你的问题或初步想法…" disabled></textarea>
+                  <div class="chat-actions">
+                    <p class="ai-footnote" id="aiFootnote" role="status"></p>
+                    <button class="button button-secondary input-action" id="sendAi" type="button" disabled>发送</button>
+                  </div>
                 </div>
               </section>
               <button class="rest-screen is-hidden" id="restScreen" type="button" aria-label="结束静息并显示具体题目">
@@ -109,7 +111,7 @@
               <button class="button button-primary" id="thinkingButton" type="button">按铃开始思考</button>
               <button class="button button-secondary" id="previousButton" type="button">上一步</button>
               <button class="button button-secondary" id="refreshMode" type="button">换题重做</button>
-              <button class="button button-secondary" id="nextButton" type="button" disabled>完成并进入下一项</button>
+              <button class="button button-secondary" id="nextButton" type="button" disabled>下一步</button>
             </div>
           </article>
         </div>
@@ -129,7 +131,7 @@
       <div class="dialog-header"><h2 id="helpTitle">实验须知</h2><button class="icon-button" id="closeHelp" type="button" aria-label="关闭说明">×</button></div>
       <ol class="dialog-list">
         <li>完整阅读题目后，按铃开始 90 秒思考。</li>
-        <li>思考结束时再次按铃，并向实验员说明过程。</li>
+        <li>按铃结束思考或时间到后，点击「下一步」进入回顾，再向实验员说明过程。</li>
         <li>任务区内的输入框和操作按钮可使用鼠标，也可用 Tab 和 Enter 操作。F2 切换任务区其余位置的指针（部分 Mac 需按 Fn + F2）。</li>
         <li>「上一步」返回上一环节。「换题重做」更换当前模式的整套题，从情境构建的静息开始。</li>
         <li>实验中的输入均可留空。HC、AC、SC 每个任务可与 AI 协作一次，也可跳过。</li>
@@ -139,8 +141,8 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="config.js?v=20261116"></script>
     <script src="backup-questions.js?v=screen-rounds-1"></script>
-    <script src="app.js?v=initial-with-task-1"></script>
-    <script src="hc.js?v=initial-with-task-1"></script>
+    <script src="app.js?v=manual-advance-1"></script>
+    <script src="hc.js?v=manual-advance-1"></script>
     <script src="voice.js?v=20261126-voice-visible"></script>
   </body>
 </html>

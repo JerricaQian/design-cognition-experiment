@@ -94,6 +94,7 @@ const state = {
   modeAttempts: modeProfiles.map(() => 1),
   aiPendingTaskIds: new Set(),
   aiDrafts: new Map(),
+  scInitialSubmissions: new Map(),
   aiErrors: new Map(),
   priorTasks: new Map(),
   aiUsedTaskIds: new Set(),
@@ -159,7 +160,7 @@ function usesCollaborationSteps(task = currentTask()) {
   return task.condition === "HC" || task.condition === "AC";
 }
 function showsCollaboration(task) {
-  return task.ai && (state.phase === "thinking" || (state.phase === "ready" && usesCollaborationSteps(task)));
+  return task.ai && ["ready", "thinking", "ended"].includes(state.phase);
 }
 function renderAiState() {
   const task = currentTask();
@@ -173,15 +174,21 @@ function renderAiState() {
   const usesSteps = usesCollaborationSteps(task);
   els.aiCard.classList.toggle("hc-mode", usesSteps);
   if (usesSteps) { renderHc(); return; }
-  renderChat();
-  const used = state.aiUsedTaskIds.has(taskKey());
-  const pending = state.aiPendingTaskIds.has(taskKey());
+  const preparing = state.phase === "ready";
+  if (preparing) els.chatHistory.replaceChildren();
+  else renderChat();
+  const key = taskKey();
+  const initial = state.scInitialSubmissions.get(key);
+  const used = state.aiUsedTaskIds.has(key);
+  const pending = state.aiPendingTaskIds.has(key);
   const enabled = canUseAi();
-  els.ideaInput.disabled = !enabled;
-  els.sendAi.disabled = !enabled || !aiApiUrl;
-  els.ideaInput.value = state.aiDrafts.get(taskKey()) || "";
-  els.sendAi.textContent = pending ? "发送中…" : "发送";
-  els.aiFootnote.textContent = state.aiErrors.get(taskKey()) || (used ? "本任务的 AI 协作机会已使用。" :
+  const canPrepare = preparing && !initial && !used && !pending;
+  els.ideaInput.disabled = !(canPrepare || enabled);
+  els.sendAi.disabled = !(canPrepare || (enabled && aiApiUrl));
+  els.ideaInput.value = (preparing ? initial?.content : undefined) ?? state.aiDrafts.get(key) ?? "";
+  els.sendAi.textContent = preparing ? (initial || used ? "已提交，按铃后继续" : "提交初步想法") :
+    pending ? "发送中…" : "发送";
+  els.aiFootnote.textContent = preparing ? "" : state.aiErrors.get(key) || (used ? "本任务的 AI 协作机会已使用。" :
     aiApiUrl ? "本任务可发送一次。" : "AI 服务尚未配置。");
 }
 function renderTask({ resetTimer = true, resetScroll = true } = {}) {
@@ -201,19 +208,22 @@ function renderTask({ resetTimer = true, resetScroll = true } = {}) {
   const isBriefing = state.phase === "briefing";
   const isResting = state.phase === "resting";
   const isThinking = state.phase === "thinking";
+  const isEnded = state.phase === "ended";
   const isComplete = state.phase === "complete";
-  if (isResting || isThinking) els.toast.classList.remove("show");
+  if (isResting || isThinking || isEnded) els.toast.classList.remove("show");
   els.taskPanel.classList.toggle("is-resting", isResting);
   els.taskPanel.classList.toggle("is-recalling", isComplete);
-  els.taskContent.classList.toggle("has-ai-space", task.ai && (state.phase === "ready" || isThinking));
+  els.taskContent.classList.toggle("has-ai-space", showsCollaboration(task));
   els.taskTimer.classList.toggle("is-concealed", showsCollaboration(task));
-  els.taskStatus.textContent = { briefing: "阅读中", resting: "静息中", ready: "准备中", thinking: "思考中", complete: "已完成" }[state.phase];
+  els.taskStatus.textContent = { briefing: "阅读中", resting: "静息中", ready: "准备中", thinking: "思考中", ended: "思考已结束", complete: "已完成" }[state.phase];
   els.taskStatus.className = "status-badge";
   els.taskDetails.classList.toggle("is-hidden", isBriefing || isResting);
   els.restScreen.classList.toggle("is-hidden", !isResting);
-  els.thinking.textContent = isBriefing ? "开始静息" : isResting ? "结束静息" : isThinking ? "按铃结束思考" : isComplete ? "本项已完成" : "按铃开始思考";
-  els.thinking.disabled = isComplete;
-  els.next.disabled = !isComplete;
+  els.thinking.textContent = { briefing: "开始静息", resting: "结束静息", ready: "按铃开始思考", thinking: "按铃结束思考",
+    ended: state.seconds === 0 ? "思考时间到" : "思考已结束", complete: "本项已完成" }[state.phase];
+  els.thinking.disabled = isEnded || isComplete;
+  els.next.disabled = !isEnded && !isComplete;
+  els.next.textContent = isComplete ? "完成并进入下一项" : "下一步";
   els.previous.disabled = isBriefing && previousTaskIndex(task) === null;
   els.taskNote.textContent = task.note;
   if (resetScroll) {
@@ -245,12 +255,10 @@ function logAnchor(type, extra = {}) {
 function finishThinking(timedOut = false) {
   if (state.phase !== "thinking") return;
   if (usesCollaborationSteps()) saveHcJudgment();
-  state.phase = "complete";
-  state.completedTaskIndexes.add(state.taskIndex);
+  state.phase = "ended";
   logAnchor(timedOut ? "time_up" : "thinking_ended");
-  renderTask({ resetTimer: false });
+  renderTask({ resetTimer: false, resetScroll: false });
   els.next.focus({ preventScroll: true });
-  toast(timedOut ? "90 秒结束，已完成后台记录" : "已完成后台记录");
 }
 function startThinking() {
   if (state.phase === "briefing") {
@@ -262,6 +270,11 @@ function startThinking() {
     logAnchor("thinking_started");
     renderTask({ resetScroll: false });
     if (usesCollaborationSteps() && hcSession().initialQueued) submitHc();
+    const scInitial = state.scInitialSubmissions.get(taskKey());
+    if (scInitial?.queued) {
+      scInitial.queued = false;
+      sendAiMessage();
+    }
   } else if (state.phase === "thinking") finishThinking();
 }
 function startThinkingTimer() {
@@ -274,18 +287,27 @@ function startThinkingTimer() {
     if (session && (session.step === 1 || session.step === 3)) {
       session.stepSeconds = Math.max(0, session.stepSeconds - 1);
     }
-    if (!usesSteps && state.seconds === 0) finishThinking(true);
+    if (state.seconds === 0) finishThinking(true);
   }, 1000);
 }
 async function sendAiMessage() {
-  if (usesCollaborationSteps()) return;
-  const content = els.ideaInput.value.trim();
-  if (!canUseAi() || !content || !aiApiUrl) return;
   const task = currentTask();
+  if (task.condition !== "SC") return;
   const key = taskKey(task);
+  const content = els.ideaInput.value.trim();
+  const initial = state.scInitialSubmissions.get(key);
+  const metadata = { participantId: state.participantId, taskIndex: task.taskIndex, taskKey: key, mode: task.condition, stage: task.name, timestamp: new Date().toISOString() };
+  if (state.phase === "ready" && !initial && !state.aiUsedTaskIds.has(key) && !state.aiPendingTaskIds.has(key)) {
+    state.scInitialSubmissions.set(key, { content, queued: true });
+    if (content) state.chats.push({ ...metadata, role: "user", kind: "initial_thought", content });
+    logAnchor("sc_initial_submitted", { fromPhase: state.phase });
+    renderAiState();
+    els.thinking.focus({ preventScroll: true });
+    return;
+  }
+  if (!canUseAi() || !content || !aiApiUrl) return;
   const chats = state.chats;
   const pending = state.aiPendingTaskIds;
-  const metadata = { participantId: state.participantId, taskIndex: task.taskIndex, taskKey: key, mode: task.condition, stage: task.name, timestamp: new Date().toISOString() };
   state.aiErrors.delete(key);
   pending.add(key);
   renderAiState();
@@ -304,7 +326,7 @@ async function sendAiMessage() {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.text) throw new Error(payload.error || "AI 服务暂时不可用，请稍后重试。");
     if (state.chats !== chats) return;
-    chats.push({ ...metadata, role: "user", content });
+    if (initial?.content !== content) chats.push({ ...metadata, role: "user", content });
     chats.push({ ...metadata, role: "assistant", content: payload.text });
     state.aiUsedTaskIds.add(key);
     state.aiDrafts.delete(key);
@@ -361,6 +383,7 @@ function resetToHome() {
     modeAttempts: modeProfiles.map(() => 1),
     aiPendingTaskIds: new Set(),
     aiDrafts: new Map(),
+    scInitialSubmissions: new Map(),
     aiErrors: new Map(),
     priorTasks: new Map(),
     aiUsedTaskIds: new Set(),
@@ -425,7 +448,14 @@ function completeExperiment() {
   $("#completionSummary").textContent = `已记录 ${anchorCount} 个时间锚点与 ${chatCount} 次 AI 协作。请导出数据交给实验员。`;
   setPointerHidden(false);
 }
-function nextTask() {
+function advanceTask() {
+  if (state.phase === "ended") {
+    state.phase = "complete";
+    state.completedTaskIndexes.add(state.taskIndex);
+    renderTask({ resetTimer: false });
+    els.next.focus({ preventScroll: true });
+    return;
+  }
   if (state.phase !== "complete") return;
   if (state.completedTaskIndexes.size === tasks.length) { completeExperiment(); return; }
   const task = currentTask();
@@ -449,14 +479,14 @@ function previousStep() {
     state.phase = state.completedTaskIndexes.has(state.taskIndex) ? "complete" : "briefing";
     renderTask();
   } else {
-    const previousPhase = { resting: "briefing", ready: "resting", thinking: "ready", complete: "thinking" };
+    const previousPhase = { resting: "briefing", ready: "resting", thinking: "ready", ended: "thinking", complete: "ended" };
     state.phase = previousPhase[state.phase];
     if (fromPhase === "complete") state.completedTaskIndexes.delete(state.taskIndex);
     logAnchor("step_back", { fromPhase });
-    renderTask({ resetTimer: fromPhase !== "complete" || state.seconds === 0 });
+    renderTask({ resetTimer: fromPhase !== "complete" && (fromPhase !== "ended" || state.seconds === 0) });
   }
   if (state.phase !== "resting") {
-    const target = state.phase === "complete" ? els.next : els.thinking;
+    const target = ["ended", "complete"].includes(state.phase) ? els.next : els.thinking;
     target.focus({ preventScroll: true });
   }
 }
@@ -518,7 +548,7 @@ document.addEventListener("fullscreenchange", () => {
 els.thinking.addEventListener("click", startThinking);
 els.previous.addEventListener("click", previousStep);
 els.refreshMode.addEventListener("click", refreshModeTasks);
-els.next.addEventListener("click", nextTask);
+els.next.addEventListener("click", advanceTask);
 els.stepper.addEventListener("click", (event) => {
   const tab = event.target.closest("[data-mode-index]");
   if (tab) switchMode(Number(tab.dataset.modeIndex));
