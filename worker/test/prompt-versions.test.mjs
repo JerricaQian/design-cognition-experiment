@@ -83,6 +83,17 @@ test("the site password protects experiments and prompt settings while releases 
   assert.match(requests.at(-1).messages[0].content, /当前题目：设计一道题/);
   assert.equal((await call("/api/ai", "POST", task, token)).status, 400);
 
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    error: { code: "invalid_api_key", message: "sensitive upstream detail" }
+  }, { status: 401 }));
+  const failedPreview = await call(`${settings}/test`, "POST", { ...task, draft }, token);
+  assert.equal(failedPreview.status, 502);
+  const previewError = await failedPreview.json();
+  assert.match(previewError.error, /OpenAI HTTP 401 \/ invalid_api_key/);
+  assert.doesNotMatch(previewError.error, /sensitive upstream detail/);
+  const failedExperiment = await call("/api/ai", "POST", { ...task, sessionId: secondSession.sessionId }, token);
+  assert.doesNotMatch((await failedExperiment.json()).error, /invalid_api_key/);
+
   for (let attempt = 0; attempt < 8; attempt++) {
     assert.equal((await call("/api/site-access", "POST", { password: "wrong" }, undefined, origin, "192.0.2.2")).status, 401);
   }

@@ -121,12 +121,13 @@ async function grantSiteAccess(request, env, db, now, origin) {
 }
 
 async function askModel(env, prompt, body, origin, version) {
-  if (!env.OPENAI_API_KEY) return json({ error: "AI 服务尚未配置，请联系实验员。" }, 503, origin);
+  const apiKey = env.OPENAI_API_KEY?.trim();
+  if (!apiKey) return json({ error: "AI 服务尚未配置，请联系实验员。" }, 503, origin);
   const model = env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
   const usesSol = model === DEFAULT_OPENAI_MODEL;
   const upstream = await fetch(OPENAI_URL, {
     method: "POST",
-    headers: { "authorization": `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
+    headers: { "authorization": `Bearer ${apiKey}`, "content-type": "application/json" },
     body: JSON.stringify({
       model,
       max_completion_tokens: usesSol ? 2048 : 450,
@@ -138,7 +139,17 @@ async function askModel(env, prompt, body, origin, version) {
       ]
     })
   }).catch(() => null);
-  if (!upstream?.ok) return json({ error: "AI 暂时无法回应，请稍后重试。如持续失败，请联系实验员。" }, 502, origin);
+  if (!upstream?.ok) {
+    const failure = await upstream?.json().catch(() => null);
+    const code = failure?.error?.code;
+    const diagnostic = upstream
+      ? `OpenAI HTTP ${upstream.status}${typeof code === "string" && /^[a-z_]{1,50}$/.test(code) ? ` / ${code}` : ""}`
+      : "OpenAI 连接失败";
+    const error = version === undefined
+      ? `AI 测试未生成回复（${diagnostic}）。`
+      : "AI 暂时无法回应，请稍后重试。如持续失败，请联系实验员。";
+    return json({ error }, 502, origin);
+  }
   const result = await upstream.json().catch(() => null);
   const content = result?.choices?.[0]?.message?.content;
   const text = typeof content === "string" ? content.trim() : "";
