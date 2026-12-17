@@ -160,7 +160,7 @@ function usesCollaborationSteps(task = currentTask()) {
   return task.condition === "HC" || task.condition === "AC";
 }
 function showsCollaboration(task) {
-  return task.ai && ["ready", "thinking", "ended"].includes(state.phase);
+  return task.ai && ["collaboration", "thinking", "ended"].includes(state.phase);
 }
 function renderAiState() {
   const task = currentTask();
@@ -174,7 +174,7 @@ function renderAiState() {
   const usesSteps = usesCollaborationSteps(task);
   els.aiCard.classList.toggle("hc-mode", usesSteps);
   if (usesSteps) { renderHc(); return; }
-  const preparing = state.phase === "ready";
+  const preparing = state.phase === "collaboration";
   if (preparing) els.chatHistory.replaceChildren();
   else renderChat();
   const key = taskKey();
@@ -207,23 +207,28 @@ function renderTask({ resetTimer = true, resetScroll = true } = {}) {
   els.timer.value = els.timer.textContent = formatTime(state.seconds);
   const isBriefing = state.phase === "briefing";
   const isResting = state.phase === "resting";
+  const isQuestionPage = state.phase === "ready" && task.ai;
   const isThinking = state.phase === "thinking";
   const isEnded = state.phase === "ended";
   const isComplete = state.phase === "complete";
+  const isCollaborationPage = showsCollaboration(task);
   if (isResting || isThinking || isEnded) els.toast.classList.remove("show");
   els.taskPanel.classList.toggle("is-resting", isResting);
   els.taskPanel.classList.toggle("is-recalling", isComplete);
-  els.taskContent.classList.toggle("has-ai-space", showsCollaboration(task));
-  els.taskTimer.classList.toggle("is-concealed", showsCollaboration(task));
-  els.taskStatus.textContent = { briefing: "阅读中", resting: "静息中", ready: "准备中", thinking: "思考中", ended: "思考已结束", complete: "已完成" }[state.phase];
+  els.taskStimulus.classList.toggle("is-hidden", isCollaborationPage);
+  els.taskTimer.classList.toggle("is-concealed", isQuestionPage || isCollaborationPage);
+  els.taskPanel.setAttribute("aria-labelledby", isCollaborationPage ? "aiTitle" : isComplete ? "taskNote" : "taskTitle");
+  els.taskStatus.textContent = { briefing: "阅读中", resting: "静息中", ready: "准备中", collaboration: "协作准备中",
+    thinking: "思考中", ended: "思考已结束", complete: "已完成" }[state.phase];
   els.taskStatus.className = "status-badge";
   els.taskDetails.classList.toggle("is-hidden", isBriefing || isResting);
   els.restScreen.classList.toggle("is-hidden", !isResting);
-  els.thinking.textContent = { briefing: "开始静息", resting: "结束静息", ready: "按铃开始思考", thinking: "按铃结束思考",
+  els.thinking.textContent = { briefing: "开始静息", resting: "结束静息", ready: "按铃开始思考",
+    collaboration: "按铃开始思考", thinking: "按铃结束思考",
     ended: state.seconds === 0 ? "思考时间到" : "思考已结束", complete: "本项已完成" }[state.phase];
-  els.thinking.disabled = isEnded || isComplete;
-  els.next.disabled = !isEnded && !isComplete;
-  els.next.textContent = isComplete ? "完成并进入下一项" : "下一步";
+  els.thinking.disabled = isQuestionPage || isEnded || isComplete;
+  els.thinking.classList.toggle("is-concealed", isQuestionPage);
+  els.next.disabled = !isQuestionPage && !isEnded && !isComplete;
   els.previous.disabled = isBriefing && previousTaskIndex(task) === null;
   els.taskNote.textContent = task.note;
   if (resetScroll) {
@@ -245,7 +250,7 @@ function endRest() {
   logAnchor("rest_ended");
   state.phase = "ready";
   renderTask();
-  els.thinking.focus({ preventScroll: true });
+  (currentTask().ai ? els.next : els.thinking).focus({ preventScroll: true });
 }
 function logAnchor(type, extra = {}) {
   const task = currentTask();
@@ -265,7 +270,7 @@ function startThinking() {
     startRest();
   } else if (state.phase === "resting") {
     endRest();
-  } else if (state.phase === "ready") {
+  } else if (state.phase === "collaboration" || (state.phase === "ready" && !currentTask().ai)) {
     state.phase = "thinking";
     logAnchor("thinking_started");
     renderTask({ resetScroll: false });
@@ -297,7 +302,7 @@ async function sendAiMessage() {
   const content = els.ideaInput.value.trim();
   const initial = state.scInitialSubmissions.get(key);
   const metadata = { participantId: state.participantId, taskIndex: task.taskIndex, taskKey: key, mode: task.condition, stage: task.name, timestamp: new Date().toISOString() };
-  if (state.phase === "ready" && !initial && !state.aiUsedTaskIds.has(key) && !state.aiPendingTaskIds.has(key)) {
+  if (state.phase === "collaboration" && !initial && !state.aiUsedTaskIds.has(key) && !state.aiPendingTaskIds.has(key)) {
     state.scInitialSubmissions.set(key, { content, queued: true });
     if (content) state.chats.push({ ...metadata, role: "user", kind: "initial_thought", content });
     logAnchor("sc_initial_submitted", { fromPhase: state.phase });
@@ -449,6 +454,12 @@ function completeExperiment() {
   setPointerHidden(false);
 }
 function advanceTask() {
+  if (state.phase === "ready" && currentTask().ai) {
+    state.phase = "collaboration";
+    renderTask();
+    els.thinking.focus({ preventScroll: true });
+    return;
+  }
   if (state.phase === "ended") {
     state.phase = "complete";
     state.completedTaskIndexes.add(state.taskIndex);
@@ -479,14 +490,15 @@ function previousStep() {
     state.phase = state.completedTaskIndexes.has(state.taskIndex) ? "complete" : "briefing";
     renderTask();
   } else {
-    const previousPhase = { resting: "briefing", ready: "resting", thinking: "ready", ended: "thinking", complete: "ended" };
+    const previousPhase = { resting: "briefing", ready: "resting", collaboration: "ready",
+      thinking: task.ai ? "collaboration" : "ready", ended: "thinking", complete: "ended" };
     state.phase = previousPhase[state.phase];
     if (fromPhase === "complete") state.completedTaskIndexes.delete(state.taskIndex);
     logAnchor("step_back", { fromPhase });
     renderTask({ resetTimer: fromPhase !== "complete" && (fromPhase !== "ended" || state.seconds === 0) });
   }
   if (state.phase !== "resting") {
-    const target = ["ended", "complete"].includes(state.phase) ? els.next : els.thinking;
+    const target = els.thinking.disabled ? els.next : els.thinking;
     target.focus({ preventScroll: true });
   }
 }

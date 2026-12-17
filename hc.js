@@ -16,7 +16,7 @@ function hcRecord(kind, content, task = currentTask()) {
 function renderHc() {
   const session = hcSession();
   const isAc = currentTask().condition === "AC";
-  const preparing = state.phase === "ready";
+  const preparing = state.phase === "collaboration";
   const disabled = session.pending || state.phase === "ended" ? "disabled" : "";
   const initialSubmitted = preparing && (session.initialQueued || session.step > 1);
   if (preparing) els.chatHistory.replaceChildren();
@@ -54,7 +54,7 @@ function saveHcJudgment() {
 async function submitHc() {
   const session = hcSession();
   if (session.pending) return;
-  if (state.phase === "ready" && session.step === 1 && !session.initialQueued) {
+  if (state.phase === "collaboration" && session.step === 1 && !session.initialQueued) {
     recordInitialThought(session);
     session.initialQueued = true;
     renderHc();
