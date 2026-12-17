@@ -6,7 +6,7 @@
     <meta name="description" content="设计认知实验研究工作台 demo" />
     <meta name="theme-color" content="#000000" />
     <title>Fieldwork - 设计认知实验</title>
-    <link rel="stylesheet" href="styles.css?v=separate-collaboration-1" />
+    <link rel="stylesheet" href="styles.css?v=prompt-settings-1" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">跳至主要内容</a>
@@ -22,6 +22,7 @@
       <div class="header-actions">
         <button class="button button-secondary is-hidden" id="fullscreenButton" type="button">全屏</button>
         <button class="button button-secondary" id="headerExport" type="button" disabled>导出</button>
+        <button class="button button-secondary" id="promptSettingsButton" type="button" aria-haspopup="dialog">提示词设置</button>
         <button class="icon-button" id="helpButton" type="button" aria-label="查看实验说明" aria-expanded="false">?</button>
       </div>
     </header>
@@ -40,7 +41,7 @@
             <label for="participantId">实验编号 <span aria-hidden="true">*</span></label>
             <div class="field-row">
               <input id="participantId" name="participantId" type="text" autocomplete="off" maxlength="24" placeholder="例如：P-024" aria-describedby="participantHint participantError" required />
-              <button class="button button-primary" type="submit">进入实验</button>
+              <button class="button button-primary" id="startExperimentButton" type="submit">进入实验</button>
             </div>
             <p class="field-hint" id="participantHint">编号仅用于关联本次实验的任务和标记数据。</p>
             <p class="field-error" id="participantError" role="alert"></p>
@@ -128,6 +129,52 @@
       </section>
     </main>
 
+    <dialog class="prompt-settings" id="promptSettingsDialog" aria-labelledby="promptSettingsTitle">
+      <div class="dialog-header">
+        <h2 id="promptSettingsTitle">提示词设置</h2>
+        <button class="icon-button" id="closePromptSettings" type="button" aria-label="关闭提示词设置">×</button>
+      </div>
+      <form id="promptLogin">
+        <label for="promptAdminKey">主试密钥</label>
+        <div class="field-row">
+          <input id="promptAdminKey" type="password" maxlength="256" autocomplete="off" required />
+          <button class="button button-primary" type="submit">解锁设置</button>
+        </div>
+      </form>
+      <fieldset class="prompt-editor is-hidden" id="promptEditor">
+        <legend class="sr-only">HC、AC、SC 提示词</legend>
+        <div class="prompt-editor-bar">
+          <div class="prompt-mode-tabs" id="promptModeTabs" role="group" aria-label="选择模式">
+            <button class="button button-secondary" type="button" data-prompt-mode="HC" aria-pressed="true">HC</button>
+            <button class="button button-secondary" type="button" data-prompt-mode="AC" aria-pressed="false">AC</button>
+            <button class="button button-secondary" type="button" data-prompt-mode="SC" aria-pressed="false">SC</button>
+          </div>
+          <span id="promptVersionLabel" class="muted"></span>
+        </div>
+        <label for="promptRole">角色与任务指令</label>
+        <textarea id="promptRole" rows="5" maxlength="4000"></textarea>
+        <label for="promptFormat">回复格式（可选）</label>
+        <textarea id="promptFormat" rows="4" maxlength="4000"></textarea>
+        <details class="prompt-test">
+          <summary>测试回复</summary>
+          <label for="promptTestStage">测试阶段</label>
+          <select id="promptTestStage"></select>
+          <label for="promptTestTask">测试题目</label>
+          <textarea id="promptTestTask" rows="3" maxlength="12000"></textarea>
+          <label for="promptTestInput">模拟被试输入</label>
+          <textarea id="promptTestInput" rows="3" maxlength="12000"></textarea>
+          <button class="button button-secondary" id="promptTestButton" type="button">生成测试回复</button>
+          <output class="prompt-test-output" id="promptTestOutput" aria-live="polite"></output>
+        </details>
+        <div class="prompt-editor-actions">
+          <button class="button button-secondary" id="promptSaveDraft" type="button">保存本机草稿</button>
+          <button class="button button-primary" id="promptPublish" type="button">发布版本</button>
+        </div>
+        <p class="field-hint">发布会为 HC、AC、SC 生成一个新版本，供之后开始的实验使用。</p>
+      </fieldset>
+      <p class="prompt-settings-status" id="promptSettingsStatus" role="status"></p>
+    </dialog>
+
     <dialog id="helpDialog" aria-labelledby="helpTitle">
       <div class="dialog-header"><h2 id="helpTitle">实验须知</h2><button class="icon-button" id="closeHelp" type="button" aria-label="关闭说明">×</button></div>
       <ol class="dialog-list">
@@ -142,8 +189,9 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="config.js?v=20261116"></script>
     <script src="backup-questions.js?v=screen-rounds-1"></script>
-    <script src="app.js?v=trim-ai-status-1"></script>
-    <script src="hc.js?v=separate-collaboration-1"></script>
+    <script src="app.js?v=prompt-settings-1"></script>
+    <script src="hc.js?v=prompt-settings-1"></script>
+    <script src="prompt-settings.js?v=prompt-settings-1"></script>
     <script src="voice.js?v=20261126-voice-visible"></script>
   </body>
 </html>

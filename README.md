@@ -33,3 +33,13 @@ python3 -m http.server 8080
 3. 从 `worker/` 目录执行 `npx wrangler deploy`。现有 Worker 地址可继续使用。若另行创建 Worker，将 `config.js` 中的 `aiApiUrl` 更新为新 Worker 的完整 `/api/ai` 地址。
 
 Worker 根据 `condition` 选择 HC、AC、SC 各自的协作指令，并向 OpenAI 发送当前题目和被试提交的文字。请求不包含被试编号，且显式设置 `store: false`。
+
+## 提示词设置
+
+1. 在 Cloudflare 建立 D1 数据库 `design-cognition-prompts`，为 `design-cognition-api` 添加数据库绑定 `PROMPTS_DB`。Worker 会自动创建表，并以现有模式提示词初始化 v1。
+2. 在同一个 Worker 中，将至少 32 字符的随机主试密钥保存为 Secret `PROMPT_ADMIN_KEY`。这个密钥用于网页上的「提示词设置」，与 OpenAI 密钥独立。
+3. 先发布 Worker 并验证 `POST /api/prompt-session` 返回 `sessionId` 和 `version`，再发布 GitHub Pages。若通过 Wrangler 发布并管理绑定，请在 `worker/wrangler.toml` 中填入 D1 数据库 ID。
+
+首页右上角的「提示词设置」支持编辑各模式的角色指令和回复格式、保存在当前浏览器的草稿、生成测试回复和发布版本。每次发布新增一套版本，开场时锁定当时的版本。TXT 记录该版本号。新版实验客户端每次调用 AI 都使用锁定的会话。D1 仅保存提示词版本和随机会话 ID，不保存被试编号或对话。
+
+本地回归检查使用 Node.js 24，运行 `node --test worker/test/prompt-versions.test.mjs`。

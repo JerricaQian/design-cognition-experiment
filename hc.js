@@ -90,10 +90,10 @@ async function submitHc() {
     try {
       if (!aiApiUrl) throw new Error("AI 服务尚未配置。");
       const content = task.condition === "AC"
-        ? `初步想法：${session.initial}\n请根据当前任务和以上初步想法，自主确定下一步协作方向。请使用以下四个标题逐项给出简洁、具体的回应，每项均须有内容：\nAI对当前想法的判断：\nAI确定的下一步方向：\nAI的创造性贡献：\n给设计师的思考切入点：\n不要要求参与者先指定方向，不要生成完整最终方案。`
+        ? `初步想法：${session.initial}`
         : `初步想法：${session.initial}\n探索方向：${session.direction}\n希望 AI 完成的任务：${session.instruction}`;
       const taskPrompt = task.caseHtml ? `${task.prompt}\n${task.caseHtml}` : task.prompt;
-      const response = await fetch(aiApiUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ condition: task.condition, stage: task.name, stageIndex: task.stageIndex + 1, taskPrompt, participantInput: content }) });
+      const response = await fetch(aiApiUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ condition: task.condition, stage: task.name, stageIndex: task.stageIndex + 1, taskPrompt, participantInput: content, sessionId: state.promptSession.sessionId }) });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.text) throw new Error(payload.error || "AI 请求失败，请重试。");
       if (state.chats !== chats) return;

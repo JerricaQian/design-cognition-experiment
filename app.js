@@ -2,6 +2,14 @@
 
 const aiApiUrl = String(window.FIELDWORK_CONFIG?.aiApiUrl || "").trim();
 
+async function requestExperimentApi(path, options) {
+  if (!aiApiUrl) throw new Error("AI 服务尚未配置。");
+  const response = await fetch(new URL(path, aiApiUrl), options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "请求失败，请重试。");
+  return data;
+}
+
 const keepCase = `
   <p>Keep 是一款健身指导应用软件，可以记录训练进程，并根据不同人的情况制定具有针对性的健身减肥计划。用户可以及时查看自身的身体变化。</p>
   <p><strong>主要功能</strong></p>
@@ -84,6 +92,7 @@ const questionSets = Object.fromEntries(modeProfiles.map(({ condition }) => [
 
 const state = {
   participantId: "",
+  promptSession: null,
   taskIndex: 0,
   phase: "ready",
   seconds: 90,
@@ -104,6 +113,7 @@ const state = {
 const $ = (selector) => document.querySelector(selector);
 const els = {
   intro: $("#introSection"), workspace: $("#workspace"), form: $("#participantForm"), participant: $("#participantId"), participantError: $("#participantError"), headerParticipant: $("#headerParticipant"),
+  start: $("#startExperimentButton"), promptSettings: $("#promptSettingsButton"),
   condition: $("#conditionLabel"), workspaceTitle: $("#workspaceTitle"), taskIndex: $("#taskIndex"), taskTitle: $("#taskTitle"), taskDetails: $("#taskDetails"), taskPrompt: $("#taskPrompt"), caseStudy: $("#caseStudy"), caseContent: $("#caseContent"), taskStatus: $("#taskStatus"), taskNote: $("#taskNote"),
   timer: $("#timer"), taskTimer: $("#taskTimer"), progress: $("#progressIndicator"), stepper: $("#stepper"), workLayout: $("#workLayout"), thinking: $("#thinkingButton"), next: $("#nextButton"),
   previous: $("#previousButton"), refreshMode: $("#refreshMode"), taskPanel: $("#taskPanel"), taskContent: $("#taskContent"), taskStimulus: $("#taskStimulus"), taskReview: $("#taskReview"),
@@ -324,7 +334,8 @@ async function sendAiMessage() {
         stage: task.name,
         stageIndex: task.stageIndex + 1,
         taskPrompt: task.caseHtml ? `${task.prompt}\n${task.caseHtml}` : task.prompt,
-        participantInput: content
+        participantInput: content,
+        sessionId: state.promptSession.sessionId
       })
     });
     const payload = await response.json().catch(() => ({}));
@@ -356,27 +367,49 @@ function toggleFullscreen() {
     toast("当前浏览器需手动进入全屏。");
   }
 }
-function startExperiment(event) {
+async function startExperiment(event) {
   event.preventDefault();
   const id = els.participant.value.trim();
   if (!id) { els.participantError.textContent = "请输入实验编号后继续。"; els.participant.focus(); return; }
-  state.participantId = id;
+  if (els.start.disabled) return;
+  els.start.disabled = els.participant.disabled = els.promptSettings.disabled = true;
+  els.start.textContent = "正在锁定版本…";
   els.participantError.textContent = "";
+  const requestedFullscreen = document.fullscreenEnabled && !document.fullscreenElement;
+  if (requestedFullscreen) toggleFullscreen();
+  try {
+    const session = await requestExperimentApi("prompt-session", {
+      method: "POST", signal: AbortSignal.timeout(12000)
+    });
+    if (typeof session.sessionId !== "string" || !Number.isSafeInteger(session.version) || session.version < 1) {
+      throw new Error("服务未返回有效版本。");
+    }
+    state.promptSession = session;
+  } catch (error) {
+    els.participantError.textContent = `无法锁定本场提示词版本。 ${error.message}`;
+    if (requestedFullscreen && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    return;
+  } finally {
+    els.start.disabled = els.participant.disabled = els.promptSettings.disabled = false;
+    els.start.textContent = "进入实验";
+  }
+  state.participantId = id;
   els.headerParticipant.textContent = id;
   els.intro.classList.add("is-hidden");
   els.workspace.classList.remove("is-hidden");
   document.body.classList.add("is-experiment");
   setPointerHidden(true);
   els.fullscreen.classList.remove("is-hidden");
+  els.promptSettings.classList.add("is-hidden");
   state.phase = "briefing";
   renderTask();
   els.thinking.focus({ preventScroll: true });
-  if (document.fullscreenEnabled && !document.fullscreenElement) toggleFullscreen();
 }
 function resetToHome() {
   window.clearInterval(state.timerId);
   Object.assign(state, {
     participantId: "",
+    promptSession: null,
     taskIndex: 0,
     phase: "ready",
     seconds: 90,
@@ -398,6 +431,7 @@ function resetToHome() {
   document.body.classList.remove("is-experiment");
   setPointerHidden(false);
   els.fullscreen.classList.add("is-hidden");
+  els.promptSettings.classList.remove("is-hidden");
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   els.aiCard.classList.add("is-hidden");
   els.headerParticipant.textContent = "未开始";
@@ -414,7 +448,9 @@ function updateExportState() {
 }
 function exportData() {
   if (!state.anchors.length && !state.chats.length && !state.reviews.length) return;
-  const lines = ["设计认知实验记录", `被试编号：${state.participantId}`, `导出时间：${new Date().toISOString()}`, "时间使用 ISO 8601 UTC 格式", ""];
+  const lines = ["设计认知实验记录", `被试编号：${state.participantId}`,
+    `本场提示词版本（HC / AC / SC）：v${state.promptSession.version}`,
+    `导出时间：${new Date().toISOString()}`, "时间使用 ISO 8601 UTC 格式", ""];
   const attemptedTasks = modeProfiles.flatMap((_, modeIndex) =>
     Array.from({ length: state.modeAttempts[modeIndex] }, (_, i) =>
       stages.map((_, step) => taskForAttempt(modeIndex * stages.length + step, i + 1))
