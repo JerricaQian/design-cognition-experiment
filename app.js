@@ -188,8 +188,7 @@ function renderAiState() {
   els.ideaInput.value = (preparing ? initial?.content : undefined) ?? state.aiDrafts.get(key) ?? "";
   els.sendAi.textContent = preparing ? (initial || used ? "已提交，按铃后继续" : "提交初步想法") :
     pending ? "发送中…" : "发送";
-  els.aiFootnote.textContent = preparing ? "" : state.aiErrors.get(key) || (used ? "本任务的 AI 协作机会已使用。" :
-    aiApiUrl ? "" : "AI 服务尚未配置。");
+  els.aiFootnote.textContent = preparing ? "" : state.aiErrors.get(key) || (aiApiUrl ? "" : "AI 服务尚未配置。");
 }
 function renderTask({ resetTimer = true, resetScroll = true } = {}) {
   const task = currentTask();
