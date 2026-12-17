@@ -7,7 +7,7 @@ keep_vars = true
 # ALLOWED_ORIGIN=https://jerricaqian.github.io
 # 可选：OPENAI_MODEL=gpt-6.2-sol
 # 部署前使用 Secret 设置 OPENAI_API_KEY。
-# 添加主试设置时，将至少 32 字符的随机密钥保存为 Secret PROMPT_ADMIN_KEY。
+# 将网站共用入口密码保存为 Secret SITE_PASSWORD。
 # 使用 Dashboard 绑定 D1 数据库 PROMPTS_DB，或取消下面各行的注释并填入已创建数据库的 ID。
 # [[d1_databases]]
 # binding = "PROMPTS_DB"

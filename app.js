@@ -1,15 +1,5 @@
 "use strict";
 
-const aiApiUrl = String(window.FIELDWORK_CONFIG?.aiApiUrl || "").trim();
-
-async function requestExperimentApi(path, options) {
-  if (!aiApiUrl) throw new Error("AI 服务尚未配置。");
-  const response = await fetch(new URL(path, aiApiUrl), options);
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "请求失败，请重试。");
-  return data;
-}
-
 const keepCase = `
   <p>Keep 是一款健身指导应用软件，可以记录训练进程，并根据不同人的情况制定具有针对性的健身减肥计划。用户可以及时查看自身的身体变化。</p>
   <p><strong>主要功能</strong></p>
@@ -326,7 +316,7 @@ async function sendAiMessage() {
   pending.add(key);
   renderAiState();
   try {
-    const response = await fetch(aiApiUrl, {
+    const payload = await requestExperimentApi("ai", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -338,8 +328,7 @@ async function sendAiMessage() {
         sessionId: state.promptSession.sessionId
       })
     });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || !payload.text) throw new Error(payload.error || "AI 服务暂时不可用，请稍后重试。");
+    if (!payload.text) throw new Error("AI 未返回文字，请重试。");
     if (state.chats !== chats) return;
     if (initial?.content !== content) chats.push({ ...metadata, role: "user", content });
     chats.push({ ...metadata, role: "assistant", content: payload.text });

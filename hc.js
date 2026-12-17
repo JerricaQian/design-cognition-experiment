@@ -93,9 +93,8 @@ async function submitHc() {
         ? `初步想法：${session.initial}`
         : `初步想法：${session.initial}\n探索方向：${session.direction}\n希望 AI 完成的任务：${session.instruction}`;
       const taskPrompt = task.caseHtml ? `${task.prompt}\n${task.caseHtml}` : task.prompt;
-      const response = await fetch(aiApiUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ condition: task.condition, stage: task.name, stageIndex: task.stageIndex + 1, taskPrompt, participantInput: content, sessionId: state.promptSession.sessionId }) });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload.text) throw new Error(payload.error || "AI 请求失败，请重试。");
+      const payload = await requestExperimentApi("ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ condition: task.condition, stage: task.name, stageIndex: task.stageIndex + 1, taskPrompt, participantInput: content, sessionId: state.promptSession.sessionId }) });
+      if (!payload.text) throw new Error("AI 未返回文字，请重试。");
       if (state.chats !== chats) return;
       if (task.condition === "HC") hcRecord("collaboration_instruction", content, task);
       chats.push({ participantId: state.participantId, taskIndex: task.taskIndex, taskKey: key, mode: task.condition, stage: task.name, timestamp: new Date().toISOString(), role: "assistant", content: payload.text });

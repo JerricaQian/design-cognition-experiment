@@ -2,9 +2,7 @@
 
 (() => {
   const dialog = $("#promptSettingsDialog");
-  const login = $("#promptLogin");
   const editor = $("#promptEditor");
-  const keyInput = $("#promptAdminKey");
   const modeTabs = $("#promptModeTabs");
   const role = $("#promptRole");
   const format = $("#promptFormat");
@@ -15,7 +13,6 @@
   const status = $("#promptSettingsStatus");
   const draftKey = "fieldwork:prompt-drafts:" + location.pathname;
   let mode = "HC";
-  let key = "";
   let release = null;
   let drafts = null;
   let controller = null;
@@ -23,10 +20,9 @@
   for (const stage of stages) testStage.add(new Option(stage.name, stage.key));
 
   function request(path, body) {
-    const headers = { Authorization: `Bearer ${key}` };
-    const options = { headers, signal: controller.signal };
+    const options = { signal: controller.signal };
     if (body !== undefined) {
-      headers["Content-Type"] = "application/json";
+      options.headers = { "Content-Type": "application/json" };
       options.method = "POST";
       options.body = JSON.stringify(body);
     }
@@ -80,52 +76,32 @@
     }
   }
 
-  els.promptSettings.addEventListener("click", () => {
+  els.promptSettings.addEventListener("click", async () => {
     if (state.participantId || dialog.open) return;
-    controller = new AbortController();
+    const session = controller = new AbortController();
     dialog.showModal();
-    keyInput.focus();
+    status.textContent = "正在加载已发布的提示词…";
+    try {
+      const published = await request("");
+      if (session.signal.aborted) return;
+      showRelease(published);
+      editor.classList.remove("is-hidden");
+      status.textContent = "";
+      role.focus();
+    } catch (error) {
+      if (!session.signal.aborted) status.textContent = error.message;
+    }
   });
   $("#closePromptSettings").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     controller?.abort();
     controller = null;
-    key = "";
     release = drafts = null;
     mode = "HC";
-    login.reset();
-    login.classList.remove("is-hidden");
-    login.querySelector("button").disabled = false;
     editor.classList.add("is-hidden");
     editor.disabled = false;
     for (const field of [role, format, testInput, testTask]) field.value = "";
     testOutput.textContent = status.textContent = "";
-  });
-  login.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (!keyInput.value.trim()) return;
-    const session = controller;
-    key = keyInput.value.trim();
-    keyInput.value = "";
-    login.querySelector("button").disabled = true;
-    status.textContent = "正在验证主试权限…";
-    try {
-      const published = await request("");
-      if (session.signal.aborted) return;
-      showRelease(published);
-      login.classList.add("is-hidden");
-      editor.classList.remove("is-hidden");
-      status.textContent = "";
-      role.focus();
-    } catch (error) {
-      if (!session.signal.aborted) {
-        key = "";
-        status.textContent = error.message;
-        keyInput.focus();
-      }
-    } finally {
-      if (controller === session) login.querySelector("button").disabled = false;
-    }
   });
   modeTabs.addEventListener("click", event => {
     const tab = event.target.closest("[data-prompt-mode]");

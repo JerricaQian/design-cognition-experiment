@@ -6,9 +6,20 @@
     <meta name="description" content="设计认知实验研究工作台 demo" />
     <meta name="theme-color" content="#000000" />
     <title>Fieldwork - 设计认知实验</title>
-    <link rel="stylesheet" href="styles.css?v=prompt-settings-1" />
+    <link rel="stylesheet" href="styles.css?v=site-access-1" />
   </head>
-  <body>
+  <body class="site-locked">
+    <section class="site-gate" aria-labelledby="siteAccessTitle">
+      <div class="site-access-card">
+        <h1 id="siteAccessTitle">进入设计认知实验</h1>
+        <form id="siteAccessForm">
+          <label for="sitePassword">网站密码</label>
+          <input id="sitePassword" type="password" autocomplete="current-password" maxlength="256" required />
+          <button class="button button-primary" type="submit">进入网站</button>
+          <p class="field-error" id="siteAccessStatus" role="status"></p>
+        </form>
+      </div>
+    </section>
     <a class="skip-link" href="#main-content">跳至主要内容</a>
     <header class="topbar">
       <a class="brand" href="#" aria-label="Fieldwork 首页">
@@ -134,13 +145,6 @@
         <h2 id="promptSettingsTitle">提示词设置</h2>
         <button class="icon-button" id="closePromptSettings" type="button" aria-label="关闭提示词设置">×</button>
       </div>
-      <form id="promptLogin">
-        <label for="promptAdminKey">主试密钥</label>
-        <div class="field-row">
-          <input id="promptAdminKey" type="password" maxlength="256" autocomplete="off" required />
-          <button class="button button-primary" type="submit">解锁设置</button>
-        </div>
-      </form>
       <fieldset class="prompt-editor is-hidden" id="promptEditor">
         <legend class="sr-only">HC、AC、SC 提示词</legend>
         <div class="prompt-editor-bar">
@@ -189,9 +193,10 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="config.js?v=20261116"></script>
     <script src="backup-questions.js?v=screen-rounds-1"></script>
-    <script src="app.js?v=prompt-settings-1"></script>
-    <script src="hc.js?v=prompt-settings-1"></script>
-    <script src="prompt-settings.js?v=prompt-settings-1"></script>
+    <script src="site-access.js?v=site-access-1"></script>
+    <script src="app.js?v=site-access-1"></script>
+    <script src="hc.js?v=site-access-1"></script>
+    <script src="prompt-settings.js?v=site-access-1"></script>
     <script src="voice.js?v=20261126-voice-visible"></script>
   </body>
 </html>

@@ -9,6 +9,10 @@ const DEFAULT_PROMPTS = {
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 const DEFAULT_OPENAI_MODEL = "gpt-6.2-sol";
 const ADMIN_PREFIX = "/api/prompt-settings";
+const ACCESS_PATH = "/api/site-access";
+const ACCESS_LIFETIME = 24 * 60 * 60;
+const LOGIN_WINDOW = 15 * 60;
+const LOGIN_LIMIT = 8;
 const MAX_PROMPT_LENGTH = 4000;
 const encoder = new TextEncoder();
 const initializedDatabases = new WeakSet();
@@ -50,6 +54,8 @@ async function prepareDatabase(db) {
   await db.batch([
     db.prepare("CREATE TABLE IF NOT EXISTS prompt_versions (version INTEGER PRIMARY KEY AUTOINCREMENT, prompts TEXT NOT NULL, published_at TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS prompt_sessions (id TEXT PRIMARY KEY, version INTEGER NOT NULL REFERENCES prompt_versions(version))"),
+    db.prepare("CREATE TABLE IF NOT EXISTS site_access_sessions (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS site_login_attempts (client_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL)"),
     db.prepare("INSERT OR IGNORE INTO prompt_versions (version, prompts, published_at) VALUES (1, ?, ?)").bind(JSON.stringify(DEFAULT_PROMPTS), new Date().toISOString())
   ]);
   initializedDatabases.add(db);
@@ -69,15 +75,49 @@ function validTask(body) {
     typeof body.participantInput === "string" && !!body.participantInput.trim() && body.participantInput.length <= 12000;
 }
 
-async function hasAdminKey(request, secret) {
-  const candidate = request.headers.get("Authorization")?.match(/^Bearer ([^\s]{1,256})$/)?.[1];
-  if (!candidate) return false;
-  const buffers = await Promise.all([candidate, secret].map(value => crypto.subtle.digest("SHA-256", encoder.encode(value))));
-  const actual = new Uint8Array(buffers[0]);
-  const expected = new Uint8Array(buffers[1]);
+async function digest(value) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
+}
+
+function hex(bytes) {
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function passwordMatches(candidate, password) {
+  const [actual, expected] = await Promise.all([digest(candidate), digest(password)]);
   let difference = 0;
   for (let index = 0; index < expected.length; index++) difference |= actual[index] ^ expected[index];
   return difference === 0;
+}
+
+async function authorizeSiteAccess(request, db, now) {
+  const token = request.headers.get("Authorization")?.match(/^Bearer ([a-f\d]{64})$/)?.[1];
+  if (!token) return false;
+  const tokenHash = hex(await digest(token));
+  return Boolean(await db.prepare("SELECT 1 AS granted FROM site_access_sessions WHERE token_hash = ? AND expires_at > ?")
+    .bind(tokenHash, now).first());
+}
+
+async function grantSiteAccess(request, env, db, now, origin) {
+  const { password } = await request.json().catch(() => ({})) || {};
+  if (typeof password !== "string" || !password || password.length > 256) return json({ error: "请输入网站密码。" }, 400, origin);
+  const clientHash = hex(await digest(request.headers.get("CF-Connecting-IP") || "local"));
+  const attempt = await db.prepare(`INSERT INTO site_login_attempts (client_hash, expires_at, attempts)
+    VALUES (?, ?, 1) ON CONFLICT(client_hash) DO UPDATE SET
+      attempts = CASE WHEN expires_at <= ? THEN 1 ELSE MIN(attempts + 1, ?) END,
+      expires_at = CASE WHEN expires_at <= ? THEN excluded.expires_at ELSE expires_at END
+    RETURNING attempts`).bind(clientHash, now + LOGIN_WINDOW, now, LOGIN_LIMIT + 1, now).first();
+  if (attempt.attempts > LOGIN_LIMIT) return json({ error: "尝试次数过多，请在 15 分钟后重试。" }, 429, origin);
+  if (!await passwordMatches(password, env.SITE_PASSWORD)) return json({ error: "网站密码不正确。" }, 401, origin);
+
+  const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const tokenHash = hex(await digest(token));
+  await db.batch([
+    db.prepare("DELETE FROM site_login_attempts WHERE expires_at <= ? OR client_hash = ?").bind(now, clientHash),
+    db.prepare("DELETE FROM site_access_sessions WHERE expires_at <= ?").bind(now),
+    db.prepare("INSERT INTO site_access_sessions (token_hash, expires_at) VALUES (?, ?)").bind(tokenHash, now + ACCESS_LIFETIME)
+  ]);
+  return json({ token }, 201, origin);
 }
 
 async function askModel(env, prompt, body, origin, version) {
@@ -105,12 +145,8 @@ async function askModel(env, prompt, body, origin, version) {
   return text ? json({ text, version }, 200, origin) : json({ error: "AI 未返回文字，请重试。" }, 502, origin);
 }
 
-async function adminRoute(request, pathname, env, origin) {
-  if (!env.PROMPT_ADMIN_KEY || env.PROMPT_ADMIN_KEY.length < 32) return json({ error: "主试授权尚未配置。" }, 503, origin);
-  if (!await hasAdminKey(request, env.PROMPT_ADMIN_KEY)) return json({ error: "主试密钥无效。" }, 401, origin);
+async function promptSettingsRoute(request, pathname, env, origin) {
   const db = env.PROMPTS_DB;
-  if (!db) return json({ error: "提示词存储尚未配置。" }, 503, origin);
-  await prepareDatabase(db);
   if (pathname === ADMIN_PREFIX && request.method === "GET") {
     const release = await db.prepare("SELECT version, prompts, published_at FROM prompt_versions ORDER BY version DESC LIMIT 1").first();
     return json({ version: release.version, prompts: JSON.parse(release.prompts), publishedAt: release.published_at }, 200, origin);
@@ -145,12 +181,21 @@ export default {
     const { pathname } = new URL(request.url);
     const db = env.PROMPTS_DB;
     try {
+      if (pathname !== ACCESS_PATH && pathname !== "/api/prompt-session" && pathname !== "/api/ai" &&
+          pathname !== ADMIN_PREFIX && !pathname.startsWith(`${ADMIN_PREFIX}/`)) {
+        return json({ error: "Not found" }, 404, origin);
+      }
+      if (!env.SITE_PASSWORD) return json({ error: "网站入口密码尚未配置。" }, 503, origin);
+      if (!db) return json({ error: "提示词存储尚未配置。" }, 503, origin);
+      await prepareDatabase(db);
+      const now = Math.floor(Date.now() / 1000);
+      if (pathname === ACCESS_PATH && request.method === "POST") return await grantSiteAccess(request, env, db, now, origin);
+      if (!await authorizeSiteAccess(request, db, now)) return json({ error: "请先输入网站密码。" }, 401, origin);
+      if (pathname === ACCESS_PATH && request.method === "GET") return json({ granted: true }, 200, origin);
       if (pathname === ADMIN_PREFIX || pathname.startsWith(`${ADMIN_PREFIX}/`)) {
-        return await adminRoute(request, pathname, env, origin);
+        return await promptSettingsRoute(request, pathname, env, origin);
       }
       if (request.method === "POST" && pathname === "/api/prompt-session") {
-        if (!db) return json({ error: "提示词存储尚未配置。" }, 503, origin);
-        await prepareDatabase(db);
         const sessionId = crypto.randomUUID();
         const { version } = await db.prepare(`INSERT INTO prompt_sessions (id, version)
           SELECT ?, MAX(version) FROM prompt_versions RETURNING version`).bind(sessionId).first();
@@ -159,11 +204,7 @@ export default {
       if (request.method !== "POST" || pathname !== "/api/ai") return json({ error: "Not found" }, 404, origin);
       const body = await request.json().catch(() => null);
       if (!validTask(body)) return json({ error: "Invalid request" }, 400, origin);
-      // Legacy pages always use the original built-in prompts.
-      if (body.sessionId === undefined) return await askModel(env, DEFAULT_PROMPTS[body.condition], body, origin, 1);
       if (typeof body.sessionId !== "string" || !/^[a-f\d-]{36}$/.test(body.sessionId)) return json({ error: "实验会话无效。" }, 400, origin);
-      if (!db) return json({ error: "提示词存储尚未配置。" }, 503, origin);
-      await prepareDatabase(db);
       const release = await db.prepare(`SELECT v.version, v.prompts FROM prompt_versions v
         JOIN prompt_sessions s ON s.version = v.version WHERE s.id = ?`).bind(body.sessionId).first();
       if (!release) return json({ error: "未找到此实验锁定的提示词版本。" }, 404, origin);
