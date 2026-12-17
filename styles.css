@@ -192,7 +192,6 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); }
 .case-study { white-space: pre-line; }
 .task-panel.is-resting .task-content { overflow: hidden; }
 .task-panel.is-resting .task-stimulus { visibility: hidden; }
-.rest-screen:focus-visible { outline: none; }
 .fixation-cross { height: min(38vw, 35dvh, 220px); position: relative; width: min(38vw, 35dvh, 220px); }
 .fixation-cross::before, .fixation-cross::after { background: var(--black); content: ""; left: 50%; position: absolute; top: 50%; transform: translate(-50%, -50%); }
 .fixation-cross::before { height: 10px; width: 100%; }
@@ -217,7 +216,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); }
   .mode-tab { gap: 4px; padding: 0 4px; }
   .header-actions { gap: 6px; }
   .task-actions { grid-template-columns: 44px 44px minmax(0, 1fr) max-content; }
-  #thinkingButton { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
+  #bellButton { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
   #refreshMode { grid-row: 1; }
 }
 @media (max-width: 600px) {

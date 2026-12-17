@@ -11,19 +11,19 @@ function hcSession() {
   return hcSessions.get(key);
 }
 function hcRecord(kind, content, task = currentTask()) {
-  state.chats.push({ participantId: state.participantId, taskIndex: task.taskIndex, taskKey: taskKey(task), mode: task.condition, stage: task.name, timestamp: new Date().toISOString(), role: "user", kind, content });
+  state.chats.push({ participantId: state.participantId, taskIndex: task.taskIndex, taskKey: taskKey(task), mode: task.condition, stage: task.name, timestamp: beijingTimestamp(), role: "user", kind, content });
 }
 function renderHc() {
   const session = hcSession();
   const isAc = currentTask().condition === "AC";
   const preparing = state.phase === "collaboration";
-  const disabled = session.pending || state.phase === "ended" ? "disabled" : "";
+  const disabled = session.pending ? "disabled" : "";
   const initialSubmitted = preparing && (session.initialQueued || session.step > 1);
   if (preparing) els.chatHistory.replaceChildren();
   else renderChat();
   const field = (id, label, value) => `<label for="${id}">${label}</label><textarea id="${id}" rows="3" ${disabled}>${escapeHtml(value)}</textarea>`;
   let content;
-  if (preparing || session.step === 1) content = `<h3>阶段 1：初步独立思考</h3><p>请先独立思考：根据你目前的理解，写下你认为值得关注的问题。</p><textarea id="hcInitial" rows="3" aria-label="初步想法" ${initialSubmitted ? "disabled" : disabled}>${escapeHtml(session.initial)}</textarea><button class="button button-primary input-action" id="hcSubmit" ${initialSubmitted ? "disabled" : disabled}>${initialSubmitted ? "已提交，按铃后继续" : "提交初步想法"}</button>`;
+  if (preparing || session.step === 1) content = `<h3>阶段 1：初步独立思考</h3><p>请先独立思考：根据你目前的理解，写下你认为值得关注的问题。</p><textarea id="hcInitial" rows="3" aria-label="初步想法" ${initialSubmitted ? "disabled" : disabled}>${escapeHtml(session.initial)}</textarea><button class="button button-primary input-action" id="hcSubmit" ${initialSubmitted ? "disabled" : disabled}>${initialSubmitted ? "已提交，点击 → 继续" : "提交初步想法"}</button>`;
   else if (session.step === 2) content = isAc
     ? `<button class="button button-primary input-action" id="hcSubmit" ${disabled}>${session.pending ? "等待 AI 回应…" : "重试 AI 回应"}</button>`
     : `<h3>阶段 2：用户决定协作方向</h3><p class="hc-initial">${escapeHtml(session.initial)}</p>${field("hcDirection", "问题 1：你希望下一步探索什么？", session.direction)}${field("hcInstruction", "问题 2：你希望 AI 具体完成什么？", session.instruction)}<button class="button button-primary input-action" id="hcSubmit" ${disabled}>${session.pending ? "等待 AI 回应…" : "提交指令"}</button>`;
@@ -58,7 +58,7 @@ async function submitHc() {
     recordInitialThought(session);
     session.initialQueued = true;
     renderHc();
-    els.thinking.focus({ preventScroll: true });
+    els.next.focus({ preventScroll: true });
     return;
   }
   if (state.phase !== "thinking") return;
@@ -97,14 +97,14 @@ async function submitHc() {
       if (!payload.text) throw new Error("AI 未返回文字，请重试。");
       if (state.chats !== chats) return;
       if (task.condition === "HC") hcRecord("collaboration_instruction", content, task);
-      chats.push({ participantId: state.participantId, taskIndex: task.taskIndex, taskKey: key, mode: task.condition, stage: task.name, timestamp: new Date().toISOString(), role: "assistant", content: payload.text });
+      chats.push({ participantId: state.participantId, taskIndex: task.taskIndex, taskKey: key, mode: task.condition, stage: task.name, timestamp: beijingTimestamp(), role: "assistant", content: payload.text });
       state.aiUsedTaskIds.add(key);
       beginHcReflection(session);
       updateExportState();
     } catch (error) { session.error = error.message; }
     finally {
       session.pending = false;
-      if (state.chats === chats && taskKey() === key && ["thinking", "ended"].includes(state.phase)) renderHc();
+      if (state.chats === chats && taskKey() === key && state.phase === "thinking") renderHc();
     }
   } else {
     session.error = saveHcJudgment() ? "判断已保存。" : "已跳过填写。";
